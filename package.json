@@ -1,0 +1,17 @@
+{
+  "name": "reef-tank",
+  "version": "1.0.0",
+  "description": "A small living reef tank in the browser: six animals, one anemone, no buttons.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test",
+    "check": "python3 tools/check.py",
+    "format": "prettier --write \"src/**/*.js\" \"dev/**/*.js\" \"test/**/*.mjs\" index.html"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.0",
+    "three": "0.186.0"
+  }
+}
