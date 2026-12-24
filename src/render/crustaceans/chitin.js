@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { SOLID } from '../shaders.js';
 import { noiseUniforms, submerge } from '../water.js';
 
 const CHITIN_GLSL = {
@@ -80,9 +81,7 @@ export function createChitin({
     roughness: 0.38,
     clearcoat: 0.8,
     clearcoatRoughness: 0.22,
-    transparent: glass,
-    // Solid chitin is blended too, at full strength: glass and solid then share one shader.
-    blending: glass ? THREE.NormalBlending : THREE.CustomBlending,
+    ...(glass ? { transparent: true } : SOLID),
   });
   return submerge(material, {
     ...CHITIN_GLSL,

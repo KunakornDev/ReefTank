@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { unseen } from './shaders.js';
 
 /**
  * @param {THREE.WebGLRenderer} renderer
@@ -24,10 +25,7 @@ export function createShadows(renderer, scene, lamp) {
   // three.js empties the shadow map before it draws the first shadow. This
   // thing has none to cast, but it comes first, and so it is where the kept
   // shadows are put back.
-  const first = new THREE.Mesh(
-    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
-    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
-  );
+  const first = new THREE.Mesh(new THREE.PlaneGeometry(0, 0), unseen());
   first.castShadow = true;
   first.frustumCulled = false;
   first.onBeforeShadow = () => {

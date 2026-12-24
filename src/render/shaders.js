@@ -9,7 +9,7 @@
  * Import this file before the first material is compiled.
  */
 
-import { ShaderChunk } from 'three';
+import * as THREE from 'three';
 
 /**
  * How much light a rough surface gives back, as three.js keeps it in a small
@@ -30,7 +30,7 @@ const TABLE = 'uniform sampler2D dfgLUT;';
 const LOOK_UP = /texture2D\( dfgLUT, vec2\( ([\w.]+), (\w+) \) \)\.rg/g;
 
 for (const name of ['lights_physical_pars_fragment', 'lights_fragment_begin']) {
-  ShaderChunk[name] = ShaderChunk[name]
+  THREE.ShaderChunk[name] = THREE.ShaderChunk[name]
     .replace(TABLE, REFLECTANCE_GLSL)
     .replace(LOOK_UP, 'reflectance($1, $2)');
 }
@@ -46,13 +46,23 @@ const POINTS = Array.from({ length: 5 }, (_, i) => {
   return `vec2(${(Math.cos(angle) * reach).toFixed(6)}, ${(Math.sin(angle) * reach).toFixed(6)})`;
 });
 
-ShaderChunk.shadowmap_pars_fragment = ShaderChunk.shadowmap_pars_fragment
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment
   .replace(
     'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;',
     `float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
     mat2 turn = mat2( cos( phi ), sin( phi ), - sin( phi ), cos( phi ) );`,
   )
   .replace(/vogelDiskSample\( (\d), 5, phi \)/g, (_, i) => `turn * ${POINTS[i]}`);
+
+/**
+ * Lets a solid thing share its shader, and the state that the card keeps with
+ * it, with see-through things: it is blended too, at full strength.
+ */
+export const SOLID = { blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor };
+
+/** For a thing that is only there for its shadow: it is drawn, but nobody sees it. */
+export const unseen = () =>
+  new THREE.MeshBasicMaterial({ ...SOLID, opacity: 0, depthWrite: false });
 
 /** For things that show no shadow falling on them: a material that does not look for one. */
 export function shadowless(material) {

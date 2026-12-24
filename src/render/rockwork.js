@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { TANK } from '../config.js';
 import { noise } from '../util/noise.js';
 import { ROCK_GRID, rockDistance, sandHeight } from '../sim/terrain.js';
-import { plain } from './finishes.js';
-import { createSurface, defineSurface, paintEvenly } from './surfaces.js';
+import { finish } from './finishes.js';
+import { completeShape, createSurface, defineSurface, paintEvenly } from './surfaces.js';
 
 /** The twelve edges of a grid cell, as pairs of corner offsets. */
 const CELL_EDGES = [
@@ -191,6 +191,7 @@ const LIFELESS = { fluorescence: 0 };
 function createRock() {
   const geometry = buildRockGeometry();
   paintRock(geometry);
+  completeShape(geometry);
 
   const rock = new THREE.Mesh(geometry, createSurface(ROCK, { roughness: 0.95, ...LIFELESS }));
   rock.castShadow = true;
@@ -208,6 +209,7 @@ function createSand() {
   }
   geometry.computeVertexNormals();
   paintEvenly(geometry, 0xe6dccb);
+  completeShape(geometry);
 
   const surface = new THREE.Mesh(geometry, createSurface(SAND, { roughness: 1, ...LIFELESS }));
   surface.receiveShadow = true;
@@ -215,7 +217,7 @@ function createSand() {
   // The bed seen edge-on through the glass.
   const bed = new THREE.Mesh(
     new THREE.BoxGeometry(width, 0.3, depth),
-    plain({ color: 0xbdb09a, roughness: 1 }),
+    finish({ color: 0xbdb09a, roughness: 1 }),
   );
   bed.position.y = 0.1;
 

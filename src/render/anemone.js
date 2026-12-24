@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { ANEMONE_SITE } from '../sim/terrain.js';
 import { TAU, damp, smoothstep } from '../util/math.js';
 import { createSceneryRandom } from '../util/random.js';
+import { unseen } from './shaders.js';
 import { createSurface, defineSurface, paintEvenly } from './surfaces.js';
 import { submerge } from './water.js';
 
@@ -159,10 +160,8 @@ function createTentacles(uniforms) {
  * once a frame instead of twice.
  */
 function createShadowCaster() {
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 20, 5, 0, TAU, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
-  );
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 5, 0, TAU, 0, Math.PI / 2), unseen());
+  dome.material.shadowSide = THREE.DoubleSide;
   dome.scale.set(CROWN.radius, CROWN.height, CROWN.radius);
   dome.castShadow = true;
   return dome;

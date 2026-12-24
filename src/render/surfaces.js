@@ -144,6 +144,21 @@ export function createSurface(surface, { fluorescence = 0.3, roughness = 0.8 } =
   });
 }
 
+/**
+ * Fills in what a shape does not say about itself with zeros. A graphics card
+ * prepares the shared shader afresh for shapes that say less than others.
+ */
+export function completeShape(geometry) {
+  const { count } = geometry.attributes.position;
+  for (const [name, size] of [
+    ['glow', 1],
+    ['uv', 2],
+  ]) {
+    if (geometry.attributes[name]) continue;
+    geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size), size));
+  }
+}
+
 /** Gives a mesh that is all one colour the vertex colours that `createSurface` expects. */
 export function paintEvenly(geometry, hex) {
   const { count } = geometry.attributes.position;

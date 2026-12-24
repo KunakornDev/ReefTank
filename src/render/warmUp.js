@@ -13,9 +13,9 @@
 /** Pieces of the tank whose shaders are compiled at the same time. */
 const AT_ONCE = 3;
 /** Work that takes the card less than this, in milliseconds, goes unnoticed. */
-const UNNOTICED = 6;
-/** After more than that it is left to the opening picture for this many times as long. */
-const REST = 1.5;
+const UNNOTICED = 12;
+/** After more than that it is left to the opening picture for so many frames. */
+const REST = 2;
 /** The card is not waited for any longer than this, in milliseconds. */
 const PATIENCE = 1500;
 /** Whole frames drawn to see how long the card takes for one. */
@@ -91,7 +91,6 @@ export function createWarmUp(renderer, scene, rig) {
   const things = []; // everything that is drawn
   const loaded = new Set(); // the textures that the card has
   const used = new Set(); // the shaders that have been drawn with
-  let busy = 0; // milliseconds that the card has worked since its last rest
   let drawing = Promise.resolve(); // ends when all that was added has been drawn once
 
   /** True if `object` shows a shader that nothing before it has used. */
@@ -103,17 +102,13 @@ export function createWarmUp(renderer, scene, rig) {
     return used.size > known;
   }
 
-  /** Has the card do some work, and then lets it rest if it was busy for long. */
+  /** Has the card do some work, and lets it rest if that took long. */
   async function atEase(work) {
     const start = performance.now();
     work();
     await settled(gl);
-    busy += performance.now() - start;
-    if (busy < UNNOTICED) return;
-    const restUntil = performance.now() + busy * REST;
-    busy = 0;
-    do await nextFrame();
-    while (performance.now() < restUntil);
+    if (performance.now() - start < UNNOTICED) return;
+    for (let i = 0; i < REST; i++) await nextFrame();
   }
 
   /** Hands the card the pictures on `object`, one at a time. */
@@ -143,14 +138,17 @@ export function createWarmUp(renderer, scene, rig) {
 
   /** The time the card takes for a whole frame, in milliseconds: the best of a few. */
   async function timeFrame() {
+    const pixel = new Uint8Array(4);
+    // To ask for a pixel is to wait until the card is done, to the point.
+    const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     let best = Infinity;
     for (let i = 0; i < TRIAL_FRAMES; i++) {
       await nextFrame();
-      await settled(gl);
+      wait();
       const start = performance.now();
       renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, rig.camera);
-      await settled(gl);
+      wait();
       // The first one still brings in what the small pictures did not need.
       if (i > 0) best = Math.min(best, performance.now() - start);
     }

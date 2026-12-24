@@ -9,7 +9,8 @@ import { FOOD_DROPS } from '../sim/layout.js';
 import { createCanvas } from '../util/canvas.js';
 import { TAU, easeInOut } from '../util/math.js';
 import { createSceneryRandom } from '../util/random.js';
-import { glass, plain, printed } from './finishes.js';
+import { finish, glass } from './finishes.js';
+import { SOLID } from './shaders.js';
 import { waterUniforms } from './water.js';
 
 const { halfWidth, halfDepth, height, waterLevel, glassThickness } = TANK;
@@ -115,9 +116,9 @@ function createTable() {
   const edgeGrain = grain.clone();
   edgeGrain.repeat.set(1, 0.12);
 
-  const finish = { roughness: 0.42, reflection: 0.55 };
-  const top = printed({ picture: grain, ...finish });
-  const edge = printed({ picture: edgeGrain, ...finish });
+  const polish = { roughness: 0.42, reflection: 0.55 };
+  const top = finish({ picture: grain, ...polish });
+  const edge = finish({ picture: edgeGrain, ...polish });
 
   const slab = box(12.5, 0.42, 7.6, [edge, edge, top, top, edge, edge]);
   slab.position.y = TABLE_TOP - 0.21;
@@ -259,7 +260,7 @@ function createTank() {
     outerWidth + 0.1,
     0.07,
     (halfDepth + glassThickness) * 2 + 0.1,
-    plain({ color: 0x121516, roughness: 0.95 }),
+    finish({ color: 0x121516, roughness: 0.95 }),
   );
   mat.position.y = TABLE_TOP + 0.035;
 
@@ -270,13 +271,16 @@ function createTank() {
 /** The LED bar on its two arms, clamped to the back pane. */
 function createLamp() {
   const lamp = new THREE.Group();
-  const housing = plain({
+  const housing = finish({
     color: 0x1c1f21,
     roughness: 0.35,
     metalness: 0.7,
     reflection: 1,
   });
-  const diffuser = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.8, 2.2) });
+  const diffuser = new THREE.MeshBasicMaterial({
+    ...SOLID,
+    color: new THREE.Color(1.6, 1.8, 2.2),
+  });
   const y = height + 1.0;
 
   const bar = box(3.5, 0.11, 1.05, housing);
@@ -301,7 +305,7 @@ function createLamp() {
 /** A small circulation pump held to the left pane by its magnet. */
 function createPump() {
   const pump = new THREE.Group();
-  const plastic = plain({ color: 0x15191b, roughness: 0.5 });
+  const plastic = finish({ color: 0x15191b, roughness: 0.5 });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.3, 24), plastic);
   body.rotation.z = Math.PI / 2;
   body.position.x = 0.17;
@@ -325,9 +329,9 @@ function createPump() {
  */
 function createFeeder() {
   const feeder = new THREE.Group();
-  const shell = plain({ color: 0xe9e6df, roughness: 0.4, reflection: 0.5 });
-  const dark = plain({ color: 0x24282a, roughness: 0.5 });
-  const amber = plain({ color: 0xc98a3a, roughness: 0.2, reflection: 1, opacity: 0.78 });
+  const shell = finish({ color: 0xe9e6df, roughness: 0.4, reflection: 0.5 });
+  const dark = finish({ color: 0x24282a, roughness: 0.5 });
+  const amber = finish({ color: 0xc98a3a, roughness: 0.2, reflection: 1, opacity: 0.78 });
 
   const body = box(0.3, 0.4, 0.6, shell);
   body.position.set(-0.06, 0.25, 0);

@@ -1,7 +1,7 @@
 /**
- * The materials of the dry things in the room. There are three, each a single
- * shader, so what differs from thing to thing is kept to numbers and
- * pictures.
+ * The materials of the dry things in the room. All solid things have one
+ * shader and glass has another, so what differs from thing to thing is kept to
+ * numbers and pictures.
  *
  * Shiny things mirror the room: walls, a window to the viewer's left, a
  * ceiling light and a warm lamp to the right. It is so plain a room that a few
@@ -10,7 +10,7 @@
  */
 
 import * as THREE from 'three';
-import { shadowless } from './shaders.js';
+import { SOLID } from './shaders.js';
 
 const ROOM_GLSL = /* glsl */ `
   uniform float uReflection; // how much of the room a thing mirrors
@@ -49,7 +49,28 @@ const ROOM_LIGHT = /* glsl */ `
   }
 `;
 
-function inTheRoom(material, reflection) {
+const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+white.needsUpdate = true;
+
+/**
+ * Plastic, metal, foam, wood, paper. `reflection` is how much of the room it
+ * mirrors; less than full `opacity` makes it see-through.
+ */
+export function finish({
+  color = 0xffffff,
+  picture = white,
+  roughness,
+  metalness = 0,
+  reflection = 0,
+  opacity = 1,
+}) {
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    map: picture,
+    roughness,
+    metalness,
+    ...(opacity < 1 ? { opacity, transparent: true } : SOLID),
+  });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uReflection = { value: reflection };
     shader.fragmentShader = shader.fragmentShader
@@ -57,24 +78,7 @@ function inTheRoom(material, reflection) {
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${ROOM_LIGHT}`);
   };
   material.customProgramCacheKey = () => 'room';
-  // Solid things are blended too, at full strength: solid and clear then share one shader.
-  if (!material.transparent) material.blending = THREE.CustomBlending;
   return material;
-}
-
-/**
- * Plastic, metal, foam: one plain colour. `reflection` is how much of the room
- * it mirrors; less than full `opacity` makes it see-through.
- */
-export function plain({ color, roughness, metalness = 0, reflection = 0, opacity = 1 }) {
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    roughness,
-    metalness,
-    opacity,
-    transparent: opacity < 1,
-  });
-  return shadowless(inTheRoom(material, reflection));
 }
 
 /**
@@ -118,17 +122,4 @@ export function glass() {
       }
     `,
   });
-}
-
-const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-white.needsUpdate = true;
-
-/** Things that stand in the light of the lamp: they may be printed or grained, and take shadows. */
-export function printed({ color = 0xffffff, picture = white, roughness, reflection }) {
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    map: picture,
-    roughness,
-  });
-  return inTheRoom(material, reflection);
 }
