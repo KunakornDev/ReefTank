@@ -6,14 +6,16 @@
  * processor cores, and whatever is done here is taken from it. So the shaders
  * are compiled a few at a time, not all at once. And as a new shader stops the
  * card for a few hundredths of a second when it is first drawn with, whatever
- * its size, the tank is drawn one new shader at a time, very small, and the
- * picture gets time to go on after each.
+ * its size, the tank is drawn one new shader at a time, very small, and after
+ * each the picture gets time to go on.
  */
 
 /** Pieces of the tank whose shaders are compiled at the same time. */
 const AT_ONCE = 3;
-/** Frames that are left to the opening picture after each new shader. */
-const FRAMES_BETWEEN = 3;
+/** Work that takes the card less than this, in milliseconds, goes unnoticed. */
+const UNNOTICED = 6;
+/** After more than that it is left to the opening picture for this many times as long. */
+const REST = 1.5;
 /** The card is not waited for any longer than this, in milliseconds. */
 const PATIENCE = 1500;
 /** Whole frames drawn to see how long the card takes for one. */
@@ -89,6 +91,7 @@ export function createWarmUp(renderer, scene, rig) {
   const things = []; // everything that is drawn
   const loaded = new Set(); // the textures that the card has
   const used = new Set(); // the shaders that have been drawn with
+  let busy = 0; // milliseconds that the card has worked since its last rest
   let drawing = Promise.resolve(); // ends when all that was added has been drawn once
 
   /** True if `object` shows a shader that nothing before it has used. */
@@ -100,15 +103,26 @@ export function createWarmUp(renderer, scene, rig) {
     return used.size > known;
   }
 
+  /** Has the card do some work, and then lets it rest if it was busy for long. */
+  async function atEase(work) {
+    const start = performance.now();
+    work();
+    await settled(gl);
+    busy += performance.now() - start;
+    if (busy < UNNOTICED) return;
+    const restUntil = performance.now() + busy * REST;
+    busy = 0;
+    do await nextFrame();
+    while (performance.now() < restUntil);
+  }
+
   /** Hands the card the pictures on `object`, one at a time. */
   async function loadTextures({ material }) {
     for (const each of [material].flat()) {
       for (const texture of Object.values(each)) {
         if (!texture?.isTexture || loaded.has(texture)) continue;
         loaded.add(texture);
-        renderer.initTexture(texture);
-        await settled(gl);
-        await nextFrame();
+        await atEase(() => renderer.initTexture(texture));
       }
     }
   }
@@ -116,14 +130,15 @@ export function createWarmUp(renderer, scene, rig) {
   /** Draws one thing for the first time, a few pixels small. */
   async function drawFirst(object) {
     await loadTextures(object);
-    object.layers.set(SHOWN);
-    renderer.setViewport(0, 0, 4, 4);
-    renderer.shadowMap.needsUpdate = true;
-    renderer.render(scene, rig.camera);
-    object.layers.set(HIDDEN);
-    if (!isNew(object)) return;
-    await settled(gl);
-    for (let i = 0; i < FRAMES_BETWEEN; i++) await nextFrame();
+    const draw = () => {
+      object.layers.set(SHOWN);
+      renderer.setViewport(0, 0, 4, 4);
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, rig.camera);
+      object.layers.set(HIDDEN);
+    };
+    if (isNew(object)) await atEase(draw);
+    else draw();
   }
 
   /** The time the card takes for a whole frame, in milliseconds: the best of a few. */

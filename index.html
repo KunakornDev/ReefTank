@@ -10,14 +10,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#3b322c" />
     <!-- The living tank: fetched at once, but behind the photograph in the queue. -->
-    <link rel="modulepreload" href="dist/reef.js?v=66692020" fetchpriority="low" />
+    <link rel="modulepreload" href="dist/reef.js?v=6eb186e0" fetchpriority="low" />
     <style>
       @font-face {
         font-family: Literata;
         font-style: italic;
         font-weight: 500;
         font-display: swap;
-        src: url('assets/literata-italic.woff2?v=66692020') format('woff2');
+        src: url('assets/literata-italic.woff2?v=6eb186e0') format('woff2');
       }
 
       html,
@@ -116,10 +116,10 @@
   </head>
   <body>
     <picture>
-      <source media="(min-aspect-ratio: 1/1)" srcset="assets/tank-wide.webp?v=66692020" />
-      <source media="(min-aspect-ratio: 4/5)" srcset="assets/tank-square.webp?v=66692020" />
-      <source media="(min-aspect-ratio: 5/8)" srcset="assets/tank-card.webp?v=66692020" />
-      <img id="still" src="assets/tank-tall.webp?v=66692020" alt="" fetchpriority="high" />
+      <source media="(min-aspect-ratio: 1/1)" srcset="assets/tank-wide.webp?v=6eb186e0" />
+      <source media="(min-aspect-ratio: 4/5)" srcset="assets/tank-square.webp?v=6eb186e0" />
+      <source media="(min-aspect-ratio: 5/8)" srcset="assets/tank-card.webp?v=6eb186e0" />
+      <img id="still" src="assets/tank-tall.webp?v=6eb186e0" alt="" fetchpriority="high" />
     </picture>
     <canvas id="picture"></canvas>
     <canvas
@@ -133,7 +133,7 @@
       // Sets the photograph in motion (src/opening/picture.js). A worker draws it, so that
       // nothing the page is busy with can hold it up.
       (() => {
-        const script = new URL('dist/opening.js?v=66692020', document.baseURI);
+        const script = new URL('dist/opening.js?v=6eb186e0', document.baseURI);
         const startedAt = performance.timeOrigin + performance.now();
         const screen = () => ({
           width: document.body.clientWidth,
@@ -186,7 +186,7 @@
       })();
     </script>
     <script type="module">
-      import('./dist/reef.js?v=66692020').catch((error) => {
+      import('./dist/reef.js?v=6eb186e0').catch((error) => {
         console.error(error);
         const trouble = document.createElement('p');
         trouble.id = 'trouble';

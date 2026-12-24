@@ -116,12 +116,32 @@ that, not the download, is what an opening waits for. So:
 
 - **Things share shaders.** Rock, sand and every coral that holds still are
   surfaces of one shader (`render/surfaces.js`); the things in the room have
-  two finishes (`render/finishes.js`). A new coral should be a new surface, not
-  a new material.
+  three finishes (`render/finishes.js`). A new coral should be a new surface,
+  not a new material.
+- **Code is written once.** A compiler copies a function to every place that
+  calls it. A shader that needs several noises therefore takes them from one
+  loop: see `noisesAt` in `submerge()`.
 - **Textures are dear.** On a phone or laptop each texture that a shader reads
   adds about as much compile time as all of its arithmetic. `render/shaders.js`
   takes out two that three.js adds to every material: a lookup table, replaced
-  by a formula, and the shadow map, for things on which no shadow shows.
+  by a formula, and the shadow map, for things on which no shadow shows. What
+  shiny things mirror is a formula too (`render/finishes.js`), not an
+  environment map.
+
+## Smooth all the way
+
+- **Warming up** (`render/warmUp.js`). The first time that a shader is drawn
+  with, it stops the graphics card for a few hundredths of a second, and with
+  it the opening picture. So shaders are compiled three pieces at a time, each
+  is first used by itself, and the card rests after each for longer than it
+  worked. The opening picture's clock (`opening/picture.js`) takes up what is
+  left: after a late frame things go on from where they were, they do not leap.
+- **The size of the picture** is settled before anybody sees it: the card draws
+  a few whole frames, and if it needs too long the tank gets fewer pixels.
+  Later changes are the exception (`render/camera.js`).
+- **Shadows** (`render/shadows.js`). Those of things that stand still are drawn
+  once and kept; a frame only adds those of the animals and the jar. After
+  moving anything else, call `keep()` again.
 
 ## Opening
 
@@ -135,9 +155,8 @@ Three layers, each taking over from the one before without a seam:
    ripple over it and the soft things lean, by the same formulas and the same
    clock as in the living tank. The fish swim in as cut-outs (`fish.webp`). A
    worker draws it, so it keeps moving while the page is busy.
-3. **The living tank.** `createScene()` builds it piece by piece, has the
-   shaders of each piece compiled while it builds the next, and draws every
-   piece once, very small, so that no first use of a shader holds up a frame.
+3. **The living tank.** `createScene()` builds it piece by piece and warms up
+   each piece while it builds the next.
    While it fades in, the fish follow the picture (`opening/swimmers.js`); then
    the simulation takes over from wherever they are.
 
