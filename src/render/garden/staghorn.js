@@ -72,6 +72,7 @@ const CUP_HEIGHT = 1.7;
 const AXIAL_STRETCH = 1.5;
 
 const BRANCH = defineSurface({
+  noises: { grain: 30 },
   glsl: /* glsl */ `
   // Between the modelled cups the skin is crowded with smaller ones, each a
   // raised lip round a dark pit. They sit on a loose lattice through space;
@@ -84,7 +85,6 @@ const BRANCH = defineSurface({
   float lip = smoothstep(0.44, 0.3, toCup) * smoothstep(0.1, 0.24, toCup) * seen;
   float pit = smoothstep(0.2, 0.08, toCup) * seen;
 
-  float grain = valueNoise(vWorld * 30.0);
   diffuseColor.rgb *= (0.8 + 0.3 * grain) * (1.0 + 0.18 * lip - 0.55 * pit);
   relief = lip * 0.004 - pit * 0.004 + grain * 0.003;
 `,

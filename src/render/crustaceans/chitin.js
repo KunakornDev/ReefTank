@@ -7,7 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { submerge } from '../water.js';
+import { noiseUniforms, submerge } from '../water.js';
 
 const CHITIN_GLSL = {
   key: 'chitin',
@@ -34,15 +34,17 @@ const CHITIN_GLSL = {
   `,
 
   fragmentHead: /* glsl */ `
-    uniform float uGrain, uMottle, uFlecks, uGlow;
+    uniform float uMottle, uFlecks, uGlow;
     uniform vec3 uFleckColor;
     varying vec3 vRest;
   `,
 
+  noisesAt: 'vRest',
+  noiseRoom: 3,
   albedo: /* glsl */ `
-    float mottle = valueNoise(vRest * uGrain) * 0.6 + valueNoise(vRest * uGrain * 2.7) * 0.4;
+    float mottle = noises[0] * 0.6 + noises[1] * 0.4;
     diffuseColor.rgb *= 1.0 + uMottle * (mottle - 0.5);
-    float fleck = smoothstep(0.74, 0.8, valueNoise(vRest * uGrain * 1.6 + 17.0));
+    float fleck = smoothstep(0.74, 0.8, noises[2]);
     diffuseColor.rgb = mix(diffuseColor.rgb, uFleckColor, fleck * uFlecks);
   `,
 
@@ -79,13 +81,15 @@ export function createChitin({
     clearcoat: 0.8,
     clearcoatRoughness: 0.22,
     transparent: glass,
+    // Solid chitin is blended too, at full strength: glass and solid then share one shader.
+    blending: glass ? THREE.NormalBlending : THREE.CustomBlending,
   });
   return submerge(material, {
     ...CHITIN_GLSL,
     keepInsideTank: true, // an antenna that reaches glass or rock lies along it
     keepOutOfRock: true,
     uniforms: {
-      uGrain: { value: grain },
+      ...noiseUniforms([grain, grain * 2.7, [grain * 1.6, 17]]),
       uMottle: { value: mottle },
       uFlecks: { value: flecks },
       uFleckColor: { value: new THREE.Color(fleckColor) },

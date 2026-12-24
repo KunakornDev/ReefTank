@@ -9,7 +9,6 @@ import { FOOD_DROPS } from '../sim/layout.js';
 import { TAU, easeInOut } from '../util/math.js';
 import { createSceneryRandom } from '../util/random.js';
 import { plain, printed } from './finishes.js';
-import { shadowless } from './shaders.js';
 import { waterUniforms } from './water.js';
 
 const { halfWidth, halfDepth, height, waterLevel, glassThickness } = TANK;
@@ -112,15 +111,15 @@ function woodTexture() {
   return texture;
 }
 
-function createTable(environment) {
+function createTable() {
   const table = new THREE.Group();
   const grain = woodTexture();
   const edgeGrain = grain.clone();
   edgeGrain.repeat.set(1, 0.12);
 
   const finish = { roughness: 0.42, reflection: 0.55 };
-  const top = printed(environment, { picture: grain, relief: 0.5, ...finish });
-  const edge = printed(environment, { picture: edgeGrain, ...finish });
+  const top = printed({ picture: grain, relief: 0.5, ...finish });
+  const edge = printed({ picture: edgeGrain, ...finish });
 
   const slab = box(12.5, 0.42, 7.6, [edge, edge, top, top, edge, edge]);
   slab.position.y = TABLE_TOP - 0.21;
@@ -168,35 +167,6 @@ function createTable(environment) {
   return table;
 }
 
-/**
- * Glass that stays almost invisible face-on yet keeps its reflections: the
- * mirror image of the room is added on top of the see-through pane instead
- * of fading with it.
- */
-function createGlassMaterial(environment) {
-  const material = new THREE.MeshStandardMaterial({
-    color: 0xdcf2ec,
-    roughness: 0.03,
-    transparent: true,
-    opacity: 0.05,
-    depthWrite: false,
-    envMap: environment,
-    envMapIntensity: 1.15,
-  });
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      /* glsl */ `
-        float glassAlpha = clamp(diffuseColor.a + dot(totalSpecular, vec3(0.3, 0.5, 0.2)), 0.0, 1.0);
-        outgoingLight = (totalDiffuse * diffuseColor.a + totalSpecular) / max(glassAlpha, 1e-3);
-        diffuseColor.a = glassAlpha;
-        #include <opaque_fragment>
-      `,
-    );
-  };
-  return shadowless(material);
-}
-
 /** The film stuck to the back pane: deep blue toward the water, black behind. */
 function createBackFilm() {
   const material = new THREE.ShaderMaterial({
@@ -225,9 +195,15 @@ function createBackFilm() {
   return film;
 }
 
-function createTank(environment) {
+function createTank() {
   const tank = new THREE.Group();
-  const glass = createGlassMaterial(environment);
+  const glass = plain({
+    color: 0xdcf2ec,
+    roughness: 0.03,
+    reflection: 1.15,
+    opacity: 0.05,
+    glass: true,
+  });
   const outerWidth = (halfWidth + glassThickness) * 2;
 
   const panes = [
@@ -291,7 +267,7 @@ function createTank(environment) {
     outerWidth + 0.1,
     0.07,
     (halfDepth + glassThickness) * 2 + 0.1,
-    plain(environment, { color: 0x121516, roughness: 0.95 }),
+    plain({ color: 0x121516, roughness: 0.95 }),
   );
   mat.position.y = TABLE_TOP + 0.035;
 
@@ -300,9 +276,9 @@ function createTank(environment) {
 }
 
 /** The LED bar on its two arms, clamped to the back pane. */
-function createLamp(environment) {
+function createLamp() {
   const lamp = new THREE.Group();
-  const housing = plain(environment, {
+  const housing = plain({
     color: 0x1c1f21,
     roughness: 0.35,
     metalness: 0.7,
@@ -331,9 +307,9 @@ function createLamp(environment) {
 }
 
 /** A small circulation pump held to the left pane by its magnet. */
-function createPump(environment) {
+function createPump() {
   const pump = new THREE.Group();
-  const plastic = plain(environment, { color: 0x15191b, roughness: 0.5 });
+  const plastic = plain({ color: 0x15191b, roughness: 0.5 });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.3, 24), plastic);
   body.rotation.z = Math.PI / 2;
   body.position.x = 0.17;
@@ -355,12 +331,11 @@ function createPump(environment) {
  * The automatic feeder clipped to the left pane: a drum of flakes that makes
  * one turn at every meal.
  */
-function createFeeder(environment) {
+function createFeeder() {
   const feeder = new THREE.Group();
-  const shell = plain(environment, { color: 0xe9e6df, roughness: 0.4, reflection: 0.5 });
-  const dark = plain(environment, { color: 0x24282a, roughness: 0.5 });
-  const amber = plain(environment, { color: 0xc98a3a, roughness: 0.2, reflection: 1 });
-  Object.assign(amber, { transparent: true, opacity: 0.78 });
+  const shell = plain({ color: 0xe9e6df, roughness: 0.4, reflection: 0.5 });
+  const dark = plain({ color: 0x24282a, roughness: 0.5 });
+  const amber = plain({ color: 0xc98a3a, roughness: 0.2, reflection: 1, opacity: 0.78 });
 
   const body = box(0.3, 0.4, 0.6, shell);
   body.position.set(-0.06, 0.25, 0);
@@ -392,17 +367,10 @@ function createFeeder(environment) {
   };
 }
 
-export function createRoom(scene, environment) {
-  const { lamp, diffuser } = createLamp(environment);
-  const feeder = createFeeder(environment);
-  scene.add(
-    createBackdrop(),
-    createTable(environment),
-    createTank(environment),
-    lamp,
-    createPump(environment),
-    feeder.object,
-  );
+export function createRoom(scene) {
+  const { lamp, diffuser } = createLamp();
+  const feeder = createFeeder();
+  scene.add(createBackdrop(), createTable(), createTank(), lamp, createPump(), feeder.object);
 
   return {
     tableTop: TABLE_TOP,

@@ -11,26 +11,17 @@ import { createAnemone } from './anemone.js';
 import { FLAKE_AIR_TIME, createBottle } from './bottle.js';
 import { createCameraRig } from './camera.js';
 import { createCast } from './cast.js';
-import { createEnvironment } from './environment.js';
 import { createFlakes } from './flakes.js';
 import { createGarden } from './garden/index.js';
 import { createLighting } from './lighting.js';
 import { createPicker } from './picking.js';
 import { createRockwork } from './rockwork.js';
 import { createRoom } from './room.js';
+import { breathe, createWarmUp } from './warmUp.js';
 import { createWater } from './water.js';
 
 /** Where the food jar stands on the table, to the right of the tank. */
 const BOTTLE_HOME = [3.02, 1.85];
-
-/** Lets the browser see to other things, such as a finger on the screen. */
-const breathe = () => new Promise((resolve) => setTimeout(resolve));
-/** The next frame; or soon, if the page is hidden and draws none. */
-const nextFrame = () =>
-  new Promise((resolve) => {
-    requestAnimationFrame(resolve);
-    setTimeout(resolve, 100);
-  });
 
 /**
  * Builds the tank piece by piece, so that the page never freezes, and
@@ -54,37 +45,30 @@ export async function createScene(canvas, getLife, on) {
   const rig = createCameraRig(canvas, renderer);
   createLighting(scene);
 
-  const pieces = []; // { object, compiled }: everything to be drawn, in the order it was built
+  const warmUp = createWarmUp(renderer, scene, rig);
 
-  /**
-   * Builds one part of the tank. Its shaders are compiled in the background,
-   * by the graphics driver, while the next part is being built.
-   */
+  /** Builds one part of the tank, then lets the page see to other things for a moment. */
   async function add(build) {
     const before = scene.children.length;
     const part = build();
-    for (const object of scene.children.slice(before)) {
-      pieces.push({ object, compiled: renderer.compileAsync(object, rig.camera, scene) });
-    }
+    for (const object of scene.children.slice(before)) warmUp.add(object);
     await breathe();
     return part;
   }
 
   const life = getLife();
-  const environment = await add(() => createEnvironment(renderer));
   const water = await add(() => createWater(scene));
-  await add(() => createRockwork(scene, environment));
+  await add(() => createRockwork(scene));
   const garden = await add(() => createGarden(scene));
   const anemone = await add(() => createAnemone(scene));
   const cast = createCast(scene);
   for (const animal of life.animals) await add(() => cast.add(animal));
   await add(() => cast.syncSpareShells(life.spareShells));
   const flakes = await add(() => createFlakes(scene));
-  const room = await add(() => createRoom(scene, environment));
+  const room = await add(() => createRoom(scene));
   const bottle = await add(() =>
     createBottle(scene, {
       home: new THREE.Vector3(BOTTLE_HOME[0], room.tableTop, BOTTLE_HOME[1]),
-      environment,
     }),
   );
 
@@ -122,40 +106,8 @@ export async function createScene(canvas, getLife, on) {
   const anchor = new THREE.Vector3();
   let frames = 0;
 
-  /**
-   * A shader costs a moment more when it is first drawn with. Drawing the
-   * pieces one by one, a few pixels small, spreads those moments out: at most
-   * a few new shaders to a frame.
-   */
-  async function warmUp() {
-    const drawn = new Set();
-    /** True if `object` shows a shader that nothing before it has used. */
-    const isNew = (object) => {
-      const known = drawn.size;
-      object.traverse(({ material }) => {
-        for (const each of material ? [material].flat() : []) {
-          drawn.add(renderer.properties.get(each).currentProgram);
-        }
-      });
-      return drawn.size > known;
-    };
-
-    for (const { object } of pieces) object.visible = false;
-    renderer.setViewport(0, 0, 4, 4);
-    for (const { object, compiled } of pieces) {
-      await compiled;
-      object.visible = true;
-      renderer.render(scene, rig.camera);
-      object.visible = false;
-      if (isNew(object)) await nextFrame();
-    }
-    for (const { object } of pieces) object.visible = true;
-    renderer.shadowMap.autoUpdate = false; // from here on `frame` says when
-    rig.resize();
-  }
-
-  rig.camera.updateMatrixWorld();
-  await warmUp();
+  await warmUp.run();
+  renderer.shadowMap.autoUpdate = false; // from here on `frame` says when
 
   return {
     /** Internals, for tests and tinkering only. */

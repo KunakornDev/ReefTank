@@ -28,6 +28,7 @@ const FRINGE_TENTACLES = 12;
 const PART = { column: 0, disc: 1, fringe: 2 };
 
 const POLYPS = defineSurface({
+  noises: { mottle: 60 },
   instanced: true,
   glsl: /* glsl */ `
   // vPatch.x: distance from the mouth, 1 at the edge of the disc; vPatch.y: which part.
@@ -45,7 +46,7 @@ const POLYPS = defineSurface({
     vec3 face = mix(heart, body, smoothstep(0.34, 0.5, toEdge));
     face *= 1.0 - 0.45 * smoothstep(0.8, 1.0, toEdge);
     face *= 0.25 + 0.75 * smoothstep(0.04, 0.13, toEdge);
-    diffuseColor.rgb = face * (0.85 + 0.3 * valueNoise(vWorld * 60.0));
+    diffuseColor.rgb = face * (0.85 + 0.3 * mottle);
     glow = mix(1.0, 0.55, smoothstep(0.3, 0.55, toEdge));
   } else {
     // The fringe of tentacles: muted, paler toward the tips.

@@ -35,6 +35,25 @@ for (const name of ['lights_physical_pars_fragment', 'lights_fragment_begin']) {
     .replace(LOOK_UP, 'reflectance($1, $2)');
 }
 
+/**
+ * The soft edge of a shadow: three.js turns a pattern of five points round
+ * each pixel and works out every point from scratch. The pattern is always the
+ * same, so here it is written out, and turned once.
+ */
+const POINTS = Array.from({ length: 5 }, (_, i) => {
+  const reach = Math.sqrt((i + 0.5) / 5);
+  const angle = i * 2.399963229728653;
+  return `vec2(${(Math.cos(angle) * reach).toFixed(6)}, ${(Math.sin(angle) * reach).toFixed(6)})`;
+});
+
+ShaderChunk.shadowmap_pars_fragment = ShaderChunk.shadowmap_pars_fragment
+  .replace(
+    'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;',
+    `float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
+    mat2 turn = mat2( cos( phi ), sin( phi ), - sin( phi ), cos( phi ) );`,
+  )
+  .replace(/vogelDiskSample\( (\d), 5, phi \)/g, (_, i) => `turn * ${POINTS[i]}`);
+
 /** For things that show no shadow falling on them: a material that does not look for one. */
 export function shadowless(material) {
   const before = material.onBeforeCompile;

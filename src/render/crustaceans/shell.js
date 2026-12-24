@@ -14,7 +14,7 @@
 
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smoothstep } from '../../util/math.js';
-import { submerge } from '../water.js';
+import { noiseUniforms, submerge } from '../water.js';
 import { paintShellTextures } from './shellTextures.js';
 
 export const SHELL_COUNT = 4;
@@ -395,6 +395,9 @@ function buildGeometry(species) {
   return { geometry, seams, opening, openingRadius };
 }
 
+/** How fine each noise is: three for the crust, one for the green film, one for the crust's colour. */
+const SHELL_NOISES = [1, 2.7, 9, [0.6, 5], 6];
+
 const SHELL_GLSL = {
   vertexHead: /* glsl */ `
     attribute float age;
@@ -412,18 +415,18 @@ const SHELL_GLSL = {
   `,
   // Years in a reef tank: the old turns go chalky, pink and purple coralline
   // algae crusts over them, and a green film settles where nothing scrapes.
+  noisesAt: 'vShell * 7.0 + uShellSeed',
+  noiseRoom: SHELL_NOISES.length,
   albedo: /* glsl */ `
-    vec3 crustAt = vShell * 7.0 + uShellSeed;
-    float crustNoise = valueNoise(crustAt) * 0.5 + valueNoise(crustAt * 2.7) * 0.32
-      + valueNoise(crustAt * 9.0) * 0.18;
+    float crustNoise = noises[0] * 0.5 + noises[1] * 0.32 + noises[2] * 0.18;
     float weathered = smoothstep(0.0, 0.03, vAge);
     float crust = smoothstep(0.63, 0.68, crustNoise + vAge * 0.16) * weathered;
-    float film = smoothstep(0.4, 0.8, valueNoise(crustAt * 0.6 + 5.0)) * weathered;
+    float film = smoothstep(0.4, 0.8, noises[3]) * weathered;
     float chalky = smoothstep(0.62, 1.0, vAge + (crustNoise - 0.5) * 0.3);
 
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.71, 0.66), chalky * 0.6);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.74, 0.42), film * 0.45);
-    vec3 coralline = mix(vec3(0.3, 0.13, 0.24), vec3(0.56, 0.3, 0.4), valueNoise(crustAt * 6.0));
+    vec3 coralline = mix(vec3(0.3, 0.13, 0.24), vec3(0.56, 0.3, 0.4), noises[4]);
     diffuseColor.rgb = mix(diffuseColor.rgb, coralline, crust * 0.88);
   `,
   emissive: /* glsl */ `
@@ -444,7 +447,7 @@ function buildMaterial(species, index, seams) {
   });
   return submerge(material, {
     key: 'shell',
-    uniforms: { uShellSeed: { value: index * 13.7 } },
+    uniforms: { uShellSeed: { value: index * 13.7 }, ...noiseUniforms(SHELL_NOISES) },
     ...SHELL_GLSL,
   });
 }

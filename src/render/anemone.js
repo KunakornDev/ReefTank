@@ -169,10 +169,11 @@ function createShadowCaster() {
 }
 
 const DISC = defineSurface({
+  noises: { mottle: 30 },
   glsl: /* glsl */ `
     // Fine pale lines radiate across the disc from the mouth.
     float rays = 0.5 + 0.5 * sin(atan(vPatch.y, vPatch.x) * 46.0);
-    diffuseColor.rgb *= 0.85 + 0.3 * valueNoise(vWorld * 30.0);
+    diffuseColor.rgb *= 0.85 + 0.3 * mottle;
     diffuseColor.rgb *= 1.0 + 0.15 * rays * vGlow;
     glow = 1.0;
   `,

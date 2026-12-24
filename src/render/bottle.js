@@ -168,13 +168,13 @@ function createLabel() {
 
 /**
  * @param {THREE.Scene} scene
- * @param {{ home: THREE.Vector3, environment: THREE.Texture }} options
+ * @param {{ home: THREE.Vector3 }} options
  */
-export function createBottle(scene, { home, environment }) {
+export function createBottle(scene, { home }) {
   const jar = new THREE.Group();
-  const plastic = printed(environment, { color: 0xf3ead2, roughness: 0.3, reflection: 1 });
-  const red = printed(environment, { color: 0xd9480a, roughness: 0.3, reflection: 1 });
-  const flakes = printed(environment, { color: 0x6b4526, roughness: 1, reflection: 0 });
+  const plastic = printed({ color: 0xf3ead2, roughness: 0.3, reflection: 1 });
+  const red = printed({ color: 0xd9480a, roughness: 0.3, reflection: 1 });
+  const flakes = printed({ color: 0x6b4526, roughness: 1, reflection: 0 });
 
   jar.add(
     lathe(
@@ -206,7 +206,7 @@ export function createBottle(scene, { home, environment }) {
 
   const label = new THREE.Mesh(
     new THREE.CylinderGeometry(0.446, 0.446, 0.8, 64, 1, true, Math.PI, TAU),
-    printed(environment, { picture: createLabel(), roughness: 0.36, reflection: 1 }),
+    printed({ picture: createLabel(), roughness: 0.36, reflection: 1 }),
   );
   label.position.y = 0.55;
   jar.add(label);

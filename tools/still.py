@@ -96,6 +96,9 @@ PREPARE = """async ([name, takenAt]) => {
     camera.fov = (Math.atan(slope) * 360) / Math.PI;
     camera.lookAt(...target);
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(window.devicePixelRatio); // without a graphics card the page draws fewer
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.shadowMap.autoUpdate = true;
     reef.scene.setTime(takenAt);
     const fish = [];
     scene.traverse((object) => {

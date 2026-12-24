@@ -41,6 +41,7 @@ const VALLEY_COLOR = 0x55cf8a;
 const WALL_COLOR = 0x7a4a34;
 
 const MAZE = defineSurface({
+  noises: { mottle: 30 },
   declarations: /* glsl */ `
   // r: height, 0 in a valley .. 1 on the crest of a wall; g: fine ribs down the walls
   uniform sampler2D uMaze;
@@ -62,7 +63,7 @@ const MAZE = defineSurface({
   vec3 valley = uValleyColor * (0.6 + 0.4 * smoothstep(0.0, 0.2, maze.r));
   vec3 skeleton = mix(valley, uWallColor, wall);
   skeleton = mix(skeleton, uWallColor * 1.6, 0.5 * smoothstep(0.8, 1.0, maze.r));
-  diffuseColor.rgb *= skeleton * (1.0 + 0.9 * ribs) * (0.85 + 0.3 * valueNoise(vWorld * 30.0));
+  diffuseColor.rgb *= skeleton * (1.0 + 0.9 * ribs) * (0.85 + 0.3 * mottle);
 
   relief = (maze.r + 0.5 * ribs) * 0.024;
   glow = 1.0 - wall;
