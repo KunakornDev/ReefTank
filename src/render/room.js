@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { TANK } from '../config.js';
 import { FOOD_DROPS } from '../sim/layout.js';
+import { createCanvas } from '../util/canvas.js';
 import { TAU, easeInOut } from '../util/math.js';
 import { createSceneryRandom } from '../util/random.js';
 import { glass, plain, printed } from './finishes.js';
@@ -20,8 +21,7 @@ function box(width, tall, depth, material) {
 
 /** A soft round gradient, for contact shadows and pools of light. */
 function radialTexture(inner, outer) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
+  const canvas = createCanvas(128, 128);
   const ctx = canvas.getContext('2d');
   const fill = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
   fill.addColorStop(0, inner);
@@ -66,9 +66,7 @@ function createBackdrop() {
 
 /** Oak planks: grain lines that bend around the odd knot. */
 function woodTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  const canvas = createCanvas(1024, 512);
   const ctx = canvas.getContext('2d');
   const random = createSceneryRandom(5);
   const planks = 4;

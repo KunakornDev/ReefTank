@@ -13,7 +13,7 @@
 /** Pieces of the tank whose shaders are compiled at the same time. */
 const AT_ONCE = 3;
 /** Frames that are left to the opening picture after each new shader. */
-const FRAMES_BETWEEN = 4;
+const FRAMES_BETWEEN = 3;
 /** The card is not waited for any longer than this, in milliseconds. */
 const PATIENCE = 1500;
 /** Whole frames drawn to see how long the card takes for one. */
@@ -87,6 +87,7 @@ export function createWarmUp(renderer, scene, rig) {
   const gl = renderer.getContext();
   const compile = createQueue(AT_ONCE);
   const things = []; // everything that is drawn
+  const loaded = new Set(); // the textures that the card has
   const used = new Set(); // the shaders that have been drawn with
   let drawing = Promise.resolve(); // ends when all that was added has been drawn once
 
@@ -99,8 +100,22 @@ export function createWarmUp(renderer, scene, rig) {
     return used.size > known;
   }
 
+  /** Hands the card the pictures on `object`, one at a time. */
+  async function loadTextures({ material }) {
+    for (const each of [material].flat()) {
+      for (const texture of Object.values(each)) {
+        if (!texture?.isTexture || loaded.has(texture)) continue;
+        loaded.add(texture);
+        renderer.initTexture(texture);
+        await settled(gl);
+        await nextFrame();
+      }
+    }
+  }
+
   /** Draws one thing for the first time, a few pixels small. */
   async function drawFirst(object) {
+    await loadTextures(object);
     object.layers.set(SHOWN);
     renderer.setViewport(0, 0, 4, 4);
     renderer.shadowMap.needsUpdate = true;

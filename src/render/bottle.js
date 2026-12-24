@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TANK } from '../config.js';
 import { FOOD_DROPS } from '../sim/layout.js';
+import { createCanvas } from '../util/canvas.js';
 import { TAU, easeInOut, saturate } from '../util/math.js';
 import { printed } from './finishes.js';
 
@@ -94,9 +95,7 @@ function drawLabelFish(ctx, x, y, scale) {
 
 /** The printed label: a picture, no words. */
 function createLabel() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 400;
+  const canvas = createCanvas(1024, 400);
   const ctx = canvas.getContext('2d');
 
   const sea = ctx.createLinearGradient(0, 0, 0, 400);

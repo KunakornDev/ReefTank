@@ -10,6 +10,7 @@
  */
 
 import * as THREE from 'three';
+import { createCanvas } from '../../util/canvas.js';
 import { TAU, lerp, smoothstep } from '../../util/math.js';
 import { createSceneryRandom } from '../../util/random.js';
 import { normalMap } from '../../util/relief.js';
@@ -28,9 +29,7 @@ const rgba = (hex, alpha) => {
 
 /** Drawing tools that think in shell terms: spiral bands, flames, growth lines. */
 function createPainter(seed) {
-  const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  const canvas = createCanvas(WIDTH, HEIGHT);
   const context = canvas.getContext('2d');
   const random = createSceneryRandom(seed);
 
@@ -385,9 +384,7 @@ function reliefHeights(recipe, { upper, lower }, random) {
 
 /** Turns heights into a tangent-space normal map that wraps along `u`. */
 function normalMapFrom(heights, strength) {
-  const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  const canvas = createCanvas(WIDTH, HEIGHT);
   canvas
     .getContext('2d')
     .putImageData(normalMap(heights, WIDTH, HEIGHT, strength, { wrap: true }), 0, 0);

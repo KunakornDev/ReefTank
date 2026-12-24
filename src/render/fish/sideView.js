@@ -7,6 +7,7 @@
  * the animal, mirrored on both flanks.
  */
 
+import { createCanvas } from '../../util/canvas.js';
 import { normalMap } from '../../util/relief.js';
 
 /** The window of the side view that the canvas covers, in body lengths. */
@@ -36,12 +37,7 @@ export const pixels = (length) => (length / (sMax - sMin)) * width;
 export const textureU = (s) => (s - sMin) / (sMax - sMin);
 export const textureV = (y) => (y - yMin) / (yMax - yMin);
 
-export function createCanvas() {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
-}
+export const createSideCanvas = () => createCanvas(width, height);
 
 /** Starts a path through side-view points, with straight segments. */
 export function tracePolygon(ctx, points) {
@@ -131,7 +127,7 @@ export function heightToNormalMap(heightCanvas, strength) {
   const heights = new Uint8Array(width * height);
   for (let i = 0; i < heights.length; i++) heights[i] = data[i * 4];
 
-  const canvas = createCanvas();
+  const canvas = createSideCanvas();
   canvas
     .getContext('2d')
     .putImageData(normalMap(heights, width, height, strength / 255, { flipped: true }), 0, 0);
