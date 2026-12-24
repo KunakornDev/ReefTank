@@ -19,7 +19,7 @@ const REST = 2;
 /** The card is not waited for any longer than this, in milliseconds. */
 const PATIENCE = 1500;
 /** Whole frames drawn to see how long the card takes for one. */
-const TRIAL_FRAMES = 6;
+const TRIAL_FRAMES = 3;
 
 const channel = new MessageChannel();
 const waiting = [];

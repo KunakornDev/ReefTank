@@ -63,21 +63,21 @@ reads:
 
 ```js
 view = {
-  position,   // swimmers: body centre. Walkers: the point on the ground under the body.
-  forward,    // unit heading
-  up,         // swimmers: world up. Walkers: the surface normal, smoothed.
-  velocity,   // tank units per second
-  effort,     // swimmers: 0 gliding .. 1 bursting; drives the tail beat
-  alarm,      // 0 calm .. 1 just startled
-  feeding,    // going for food or eating
-  resting,    // napping in its resting place
-  display,    // 0..1 species signal: clownfish quiver, firefish dorsal flick, shrimp antenna wave
-  posing,     // a fish holding still for the cleaner shrimp
-  picking,    // walkers: 0..1 working the ground with the claws
-  withdrawn,  // hermit crab: 0 out .. 1 pulled into its shell
-  shell,      // hermit crab: which of the four shells it wears
-  client,     // shrimp: position of the fish it is cleaning, or null
-}
+  position, // swimmers: body centre. Walkers: the point on the ground under the body.
+  forward, // unit heading
+  up, // swimmers: world up. Walkers: the surface normal, smoothed.
+  velocity, // tank units per second
+  effort, // swimmers: 0 gliding .. 1 bursting; drives the tail beat
+  alarm, // 0 calm .. 1 just startled
+  feeding, // going for food or eating
+  resting, // napping in its resting place
+  display, // 0..1 species signal: clownfish quiver, firefish dorsal flick, shrimp antenna wave
+  posing, // a fish holding still for the cleaner shrimp
+  picking, // walkers: 0..1 working the ground with the claws
+  withdrawn, // hermit crab: 0 out .. 1 pulled into its shell
+  shell, // hermit crab: which of the four shells it wears
+  client, // shrimp: position of the fish it is cleaning, or null
+};
 ```
 
 ## The picture
@@ -115,9 +115,11 @@ Every shader is compiled on the viewer's device before the tank can open, and
 that, not the download, is what an opening waits for. So:
 
 - **Things share shaders.** Rock, sand and every coral that holds still are
-  surfaces of one shader (`render/surfaces.js`); the things in the room have
-  three finishes (`render/finishes.js`). A new coral should be a new surface,
-  not a new material.
+  surfaces of one shader (`render/surfaces.js`); all solid things in the room
+  have another (`render/finishes.js`). A new coral should be a new surface, not
+  a new material. The card also prepares a shader afresh for every way of
+  blending and every set of vertex attributes that it is used with: hence
+  `SOLID` in `render/shaders.js` and `completeShape` in `render/surfaces.js`.
 - **Code is written once.** A compiler copies a function to every place that
   calls it. A shader that needs several noises therefore takes them from one
   loop: see `noisesAt` in `submerge()`.
@@ -133,8 +135,8 @@ that, not the download, is what an opening waits for. So:
 - **Warming up** (`render/warmUp.js`). The first time that a shader is drawn
   with, it stops the graphics card for a few hundredths of a second, and with
   it the opening picture. So shaders are compiled three pieces at a time, each
-  is first used by itself, and the card rests after each for longer than it
-  worked. The opening picture's clock (`opening/picture.js`) takes up what is
+  is first used by itself, and after one that took long the card is left to
+  the opening picture for two frames. The opening picture's clock (`opening/picture.js`) takes up what is
   left: after a late frame things go on from where they were, they do not leap.
 - **The size of the picture** is settled before anybody sees it: the card draws
   a few whole frames, and if it needs too long the tank gets fewer pixels.

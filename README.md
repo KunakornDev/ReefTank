@@ -24,14 +24,14 @@ you come back.
 
 ## Who lives here
 
-| Animal | Species |
-| --- | --- |
-| Clownfish (a pair) | _Amphiprion ocellaris_ |
-| Royal gramma | _Gramma loreto_ |
-| Firefish | _Nemateleotris magnifica_ |
-| Cleaner shrimp | _Lysmata amboinensis_ |
-| Blue-legged hermit crab | _Clibanarius tricolor_ |
-| Bubble-tip anemone | _Entacmaea quadricolor_ |
+| Animal                  | Species                   |
+| ----------------------- | ------------------------- |
+| Clownfish (a pair)      | _Amphiprion ocellaris_    |
+| Royal gramma            | _Gramma loreto_           |
+| Firefish                | _Nemateleotris magnifica_ |
+| Cleaner shrimp          | _Lysmata amboinensis_     |
+| Blue-legged hermit crab | _Clibanarius tricolor_    |
+| Bubble-tip anemone      | _Entacmaea quadricolor_   |
 
 Corals: _Acropora tortuosa_, _Acropora yongei_, _Euphyllia glabrescens_,
 _Montipora capricornis_, _Platygyra daedalea_, _Sarcophyton glaucum_ and mats of
