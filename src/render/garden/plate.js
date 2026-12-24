@@ -32,13 +32,13 @@ const BODY_COLOR = 0xd2622c;
 const RIM_COLOR = 0xffd9b8;
 
 const PLATE = defineSurface({
+  noises: { wobble: 5, dots: 120, mottle: 24 },
   instanced: true,
   glsl: /* glsl */ `
   // vPatch: the angle around the whorl, and 0 at its middle .. 1 at the rim.
-  float ridgePhase = vPatch.x * 110.0 + valueNoise(vWorld * 5.0);
+  float ridgePhase = vPatch.x * 110.0 + wobble;
   float ridges = sin(ridgePhase) * (1.0 - smoothstep(0.6, 2.0, fwidth(ridgePhase)));
-  float polyps = smoothstep(0.55, 0.75, valueNoise(vWorld * 120.0)) * resolved(0.008);
-  float mottle = valueNoise(vWorld * 24.0);
+  float polyps = smoothstep(0.55, 0.75, dots) * resolved(0.008);
   diffuseColor.rgb *= 0.86 + 0.05 * ridges + 0.24 * mottle - 0.2 * polyps;
   relief = ridges * 0.002 * smoothstep(0.1, 0.6, vPatch.y) + polyps * 0.003;
 

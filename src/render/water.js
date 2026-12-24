@@ -115,6 +115,25 @@ const CAUSTIC_LIGHT = /* glsl */ `
   }
 `;
 
+/** The numbers behind `noises[]`: for each, how fine it is and what sets it apart. */
+export function noiseUniforms(noises, room = noises.length) {
+  const pairs = noises.map((noise) => new THREE.Vector2(...[noise, 0].flat()));
+  while (pairs.length < room) pairs.push(new THREE.Vector2());
+  return { uNoises: { value: pairs }, uNoiseCount: { value: noises.length } };
+}
+
+/**
+ * Works out `noises[0]`, `noises[1]`, ... at a point. They come out of a loop
+ * whose length the compiler does not know, so that it cannot write the noise
+ * out once for each of them: with a single copy a shader is ready much sooner,
+ * and that time is taken from the picture on the screen.
+ */
+const noiseLoop = (at) => /* glsl */ `
+  for (int i = 0; i < uNoiseCount; i++) {
+    noises[i] = valueNoise((${at}) * uNoises[i].x + uNoises[i].y);
+  }
+`;
+
 /**
  * Makes a lit material behave as if it were under water: rippling light on
  * the faces that look up, colours that fade with distance, blue haze.
@@ -128,6 +147,8 @@ const CAUSTIC_LIGHT = /* glsl */ `
  * - `keepInsideTank`  clamp the final position to the tank, so nothing shows through the glass
  * - `keepOutOfRock`   move vertices that end up inside the rock to its surface
  * - `fragmentHead`    declarations for the fragment shader
+ * - `noisesAt`        a point, in GLSL: `noises[]` then holds noise there, as fine as `noiseUniforms`
+ *                     says, `noiseRoom` of them at most
  * - `albedo`          runs on `diffuseColor`
  * - `normal`          runs on `normal` (view space), after any normal map
  * - `emissive`        runs on `totalEmissiveRadiance`
@@ -143,10 +164,17 @@ export function submerge(material, hooks = {}) {
     keepInsideTank = false,
     keepOutOfRock = false,
     fragmentHead = '',
+    noisesAt = '',
+    noiseRoom = 1,
     albedo = '',
     normal = '',
     emissive = '',
   } = hooks;
+
+  const noiseHead = noisesAt
+    ? `uniform vec2 uNoises[${noiseRoom}]; uniform int uNoiseCount; float noises[${noiseRoom}];`
+    : '';
+  const noiseBody = noisesAt ? noiseLoop(noisesAt) : '';
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, waterUniforms, keepOutOfRock ? rockUniforms : {}, uniforms);
@@ -164,9 +192,9 @@ export function submerge(material, hooks = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${WATER_GLSL}${SURFACE_GLSL}${VARYINGS}${fragmentHead}`,
+        `#include <common>\n${WATER_GLSL}${SURFACE_GLSL}${VARYINGS}${noiseHead}${fragmentHead}`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${albedo}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${noiseBody}${albedo}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${emissive}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${CAUSTIC_LIGHT}`)

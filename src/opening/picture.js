@@ -20,6 +20,12 @@ import { SWIMMERS, swimIn } from './swimmers.js';
 
 /** Pixels drawn for each CSS pixel, at most: the photograph holds no more. */
 const MAX_PIXEL_RATIO = 2;
+/** A frame this many times as long as usual is late. */
+const LATE = 1.5;
+/** How much faster than real the picture runs to make up for late frames. */
+const CATCH_UP = 0.2;
+/** After a pause longer than this, in seconds, nobody remembers where things were. */
+const PAUSE = 0.5;
 /** Seconds in which the fish appear. */
 const FISH_FADE = 0.5;
 
@@ -172,6 +178,30 @@ function loadTexture(gl, unitIndex, image) {
 const UNIT = Object.freeze({ photo: 0, maps: 1, fish: 2 });
 
 /**
+ * A clock without jerks. While the living tank gets ready a frame may come
+ * late. If everything then leapt to where it ought to be, the eye would catch
+ * the leap, not the wait; so it goes on from where it was, and a little faster
+ * until it is on time again.
+ *
+ * @param {() => number} now  the real time, in seconds
+ */
+function createClock(now) {
+  let last = now();
+  let usual = 1 / 60; // the length of a frame here
+  let behind = 0;
+
+  return () => {
+    const time = now();
+    const step = time - last;
+    last = time;
+    behind = step > PAUSE ? 0 : behind + Math.max(0, step - usual * LATE);
+    behind = Math.max(0, behind - step * CATCH_UP);
+    usual += (Math.min(step, usual * 2) - usual) * 0.1;
+    return time - behind;
+  };
+}
+
+/**
  * Starts the picture on a canvas.
  *
  * @param {HTMLCanvasElement | OffscreenCanvas} canvas
@@ -198,6 +228,7 @@ export function openPicture(canvas, { base, startedAt, screen }) {
   let stopped = false;
 
   const now = () => (performance.timeOrigin + performance.now() - startedAt) / 1000;
+  const clock = createClock(now);
   const aspect = () => screen.width / screen.height;
 
   /** Fetches the photograph for this shape of screen, with its maps. */
@@ -278,9 +309,9 @@ export function openPicture(canvas, { base, startedAt, screen }) {
   function draw() {
     if (stopped) return;
     requestAnimationFrame(draw);
+    const time = clock();
     if (!name) return;
     const { slope } = frameTank(aspect(), name);
-    const time = now();
     drawPhoto(time, slope);
     if (time > fishSince) drawFish(time, slope);
   }

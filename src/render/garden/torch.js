@@ -59,12 +59,12 @@ const FLESH_COLOR = 0x4f6330;
 const KNOB_COLOR = 0xe4f29c;
 
 const SKELETON = defineSurface({
+  noises: { pitting: 42 },
   glsl: /* glsl */ `
   // vPatch: on the bone, a unit vector that points round the stalk; nothing
   // on the flesh. Fine ribs run down the outside of every cup, and the old
   // skeleton is pitted.
   float ribs = sin(atan(vPatch.y, vPatch.x + 1e-5) * 16.0) * length(vPatch) * resolved(0.01);
-  float pitting = valueNoise(vWorld * 42.0);
   diffuseColor.rgb *= 0.78 + 0.12 * ribs + 0.3 * pitting;
   relief = ribs * 0.004 + pitting * 0.007;
 `,

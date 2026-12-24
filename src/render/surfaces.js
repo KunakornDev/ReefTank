@@ -10,7 +10,7 @@
  */
 
 import * as THREE from 'three';
-import { submerge } from './water.js';
+import { noiseUniforms, submerge } from './water.js';
 
 /** Fragment-shader helpers for living tissue. */
 export const TISSUE_GLSL = /* glsl */ `
@@ -30,6 +30,8 @@ export const TISSUE_GLSL = /* glsl */ `
 `;
 
 const surfaces = [];
+/** No surface may ask for more noises than this. */
+const NOISE_ROOM = 6;
 
 /**
  * Adds a surface to the shared shader. Call it while modules load: the shader
@@ -41,17 +43,27 @@ const surfaces = [];
  * - `relief`            a height in tank units; its slope becomes fine shading
  * - `glow`              how strongly the spot fluoresces, starts as `vGlow`
  *
+ * It finds the noises it asked for under the names it gave them, each a value
+ * from 0 to 1 that wanders through space.
+ *
  * `vGlow` (0..1) and `vPatch` come from the vertex attributes `glow` and `uv`,
  * whose meaning is up to the surface.
  *
  * @param {object} surface
  * @param {string} surface.glsl
+ * @param {object} [surface.noises]        by name: how many grains to a tank unit, or `[grains, shift]`
  * @param {string} [surface.declarations]  uniforms and functions that `glsl` needs
  * @param {object} [surface.uniforms]      values for those uniforms, by name (names are shared)
  * @param {boolean} [surface.instanced]    drawn as an InstancedMesh with instance colours
  */
-export function defineSurface({ glsl, declarations = '', uniforms = {}, instanced = false }) {
-  const surface = { id: surfaces.length, glsl, declarations, uniforms, instanced };
+export function defineSurface({
+  glsl,
+  noises = {},
+  declarations = '',
+  uniforms = {},
+  instanced = false,
+}) {
+  const surface = { id: surfaces.length, glsl, noises, declarations, uniforms, instanced };
   surfaces.push(surface);
   return surface;
 }
@@ -64,6 +76,11 @@ const ofEach = (part) =>
         `#if${surface.instanced ? '' : 'n'}def INSTANCED_SURFACE\n${part(surface)}\n#endif\n`,
     )
     .join('');
+
+const nameNoises = (noises) =>
+  Object.keys(noises)
+    .map((name, index) => `float ${name} = noises[${index}];`)
+    .join(' ');
 
 /** The shared shader, as hooks for `submerge`. */
 const sharedShader = () => ({
@@ -85,10 +102,12 @@ const sharedShader = () => ({
     ${TISSUE_GLSL}
     ${ofEach(({ declarations }) => declarations)}
   `,
+  noisesAt: 'vWorld',
+  noiseRoom: NOISE_ROOM,
   albedo: /* glsl */ `
     float glow = vGlow;
     float relief = 0.0;
-    ${ofEach(({ id, glsl }) => `if (uSurface == ${id}) {\n${glsl}\n}`)}
+    ${ofEach(({ id, noises, glsl }) => `if (uSurface == ${id}) {\n${nameNoises(noises)}\n${glsl}\n}`)}
   `,
   normal: /* glsl */ `
     normal = bumpNormal(normal, -vViewPosition, relief);
@@ -118,10 +137,26 @@ export function createSurface(surface, { fluorescence = 0.3, roughness = 0.8 } =
     ...sharedShader(),
     uniforms: {
       ...Object.assign({}, ...surfaces.map(({ uniforms }) => uniforms)),
+      ...noiseUniforms(Object.values(surface.noises), NOISE_ROOM),
       uSurface: { value: surface.id },
       uFluorescence: { value: fluorescence },
     },
   });
+}
+
+/**
+ * Fills in what a shape does not say about itself with zeros. A graphics card
+ * prepares the shared shader afresh for shapes that say less than others.
+ */
+export function completeShape(geometry) {
+  const { count } = geometry.attributes.position;
+  for (const [name, size] of [
+    ['glow', 1],
+    ['uv', 2],
+  ]) {
+    if (geometry.attributes[name]) continue;
+    geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size), size));
+  }
 }
 
 /** Gives a mesh that is all one colour the vertex colours that `createSurface` expects. */

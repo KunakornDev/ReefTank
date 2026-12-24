@@ -24,14 +24,14 @@ you come back.
 
 ## Who lives here
 
-| Animal | Species |
-| --- | --- |
-| Clownfish (a pair) | _Amphiprion ocellaris_ |
-| Royal gramma | _Gramma loreto_ |
-| Firefish | _Nemateleotris magnifica_ |
-| Cleaner shrimp | _Lysmata amboinensis_ |
-| Blue-legged hermit crab | _Clibanarius tricolor_ |
-| Bubble-tip anemone | _Entacmaea quadricolor_ |
+| Animal                  | Species                   |
+| ----------------------- | ------------------------- |
+| Clownfish (a pair)      | _Amphiprion ocellaris_    |
+| Royal gramma            | _Gramma loreto_           |
+| Firefish                | _Nemateleotris magnifica_ |
+| Cleaner shrimp          | _Lysmata amboinensis_     |
+| Blue-legged hermit crab | _Clibanarius tricolor_    |
+| Bubble-tip anemone      | _Entacmaea quadricolor_   |
 
 Corals: _Acropora tortuosa_, _Acropora yongei_, _Euphyllia glabrescens_,
 _Montipora capricornis_, _Platygyra daedalea_, _Sarcophyton glaucum_ and mats of
@@ -83,7 +83,9 @@ src/
     scene.js           assembles everything around one renderer
     water.js           submerge(): rippling light and haze for any material
     surfaces.js        one shader for rock, sand and every coral that holds still
-    finishes.js        one shader each for plain and for printed things in the room
+    finishes.js        plastic, wood, print and glass, and the room that they mirror
+    shadows.js         shadows of still things drawn once, those of the animals every time
+    warmUp.js          gets the graphics card ready without holding up the opening picture
     room.js            wall, table, glass tank, lamp, pump, feeder
     rockwork.js        live rock and sand, meshed from the terrain
     anemone.js         the bubble-tip anemone

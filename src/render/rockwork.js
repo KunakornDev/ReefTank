@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { TANK } from '../config.js';
 import { noise } from '../util/noise.js';
 import { ROCK_GRID, rockDistance, sandHeight } from '../sim/terrain.js';
-import { plain } from './finishes.js';
-import { createSurface, defineSurface, paintEvenly } from './surfaces.js';
+import { finish } from './finishes.js';
+import { completeShape, createSurface, defineSurface, paintEvenly } from './surfaces.js';
 
 /** The twelve edges of a grid cell, as pairs of corner offsets. */
 const CELL_EDGES = [
@@ -153,37 +153,35 @@ function paintRock(geometry) {
 }
 
 const ROCK = defineSurface({
+  noises: { coarse: 14, medium: 31, fine: 83, pitted: 22, bumps: 8, smallBumps: 19 },
   glsl: /* glsl */ `
-    float rockGrain = valueNoise(vWorld * 14.0) * 0.4
-      + valueNoise(vWorld * 31.0) * 0.35
-      + valueNoise(vWorld * 83.0) * 0.25;
-    float rockPores = smoothstep(0.2, 0.45, valueNoise(vWorld * 22.0));
+    float rockGrain = coarse * 0.4 + medium * 0.35 + fine * 0.25;
+    float rockPores = smoothstep(0.2, 0.45, pitted);
     diffuseColor.rgb *= (0.5 + rockGrain * 1.1) * (0.62 + 0.38 * rockPores);
 
     // Relief is kept coarser than the colour: fine bumps turn to speckle at a distance.
     float closeUp = smoothstep(8.0, 2.5, length(vViewPosition));
-    float rockRelief = valueNoise(vWorld * 8.0) * 0.7 + valueNoise(vWorld * 19.0) * 0.3 * closeUp;
+    float rockRelief = bumps * 0.7 + smallBumps * 0.3 * closeUp;
     relief = rockRelief * 0.07 + rockPores * 0.015 * closeUp;
   `,
 });
 
 const SAND = defineSurface({
+  noises: { grains: 46, fine: 130, patches: 5, ripples: 7, dark: [170, 3], pale: [135, 11] },
   glsl: /* glsl */ `
     // Detail finer than a pixel would only flicker, so it fades out with distance.
     float closeUp = smoothstep(8.0, 2.5, length(vViewPosition));
-    float fineGrain = mix(0.5, valueNoise(vWorld * 130.0), closeUp);
-    float sandGrain = valueNoise(vWorld * 46.0) * 0.4 + fineGrain * 0.6;
-    float sandPatch = valueNoise(vWorld * 5.0);
-    diffuseColor.rgb *= 0.68 + sandGrain * 0.42 + sandPatch * 0.12;
+    float sandGrain = grains * 0.4 + mix(0.5, fine, closeUp) * 0.6;
+    diffuseColor.rgb *= 0.68 + sandGrain * 0.42 + patches * 0.12;
 
     // Coral sand is not all one colour: darker grains and pale shell grit lie scattered in it.
     float grit = smoothstep(4.0, 1.2, length(vViewPosition));
-    float darkGrains = smoothstep(0.73, 0.77, valueNoise(vWorld * 170.0 + 3.0)) * grit;
-    float shellGrit = smoothstep(0.76, 0.8, valueNoise(vWorld * 135.0 + 11.0)) * grit;
+    float darkGrains = smoothstep(0.73, 0.77, dark) * grit;
+    float shellGrit = smoothstep(0.76, 0.8, pale) * grit;
     diffuseColor.rgb *= 1.0 - 0.26 * darkGrains;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.94, 0.88), shellGrit * 0.35);
 
-    relief = valueNoise(vWorld * 7.0) * 0.02;
+    relief = ripples * 0.02;
   `,
 });
 
@@ -193,6 +191,7 @@ const LIFELESS = { fluorescence: 0 };
 function createRock() {
   const geometry = buildRockGeometry();
   paintRock(geometry);
+  completeShape(geometry);
 
   const rock = new THREE.Mesh(geometry, createSurface(ROCK, { roughness: 0.95, ...LIFELESS }));
   rock.castShadow = true;
@@ -200,7 +199,7 @@ function createRock() {
   return rock;
 }
 
-function createSand(environment) {
+function createSand() {
   const width = TANK.halfWidth * 2 - 0.04;
   const depth = TANK.halfDepth * 2 - 0.04;
   const geometry = new THREE.PlaneGeometry(width, depth, 70, 60).rotateX(-Math.PI / 2);
@@ -210,6 +209,7 @@ function createSand(environment) {
   }
   geometry.computeVertexNormals();
   paintEvenly(geometry, 0xe6dccb);
+  completeShape(geometry);
 
   const surface = new THREE.Mesh(geometry, createSurface(SAND, { roughness: 1, ...LIFELESS }));
   surface.receiveShadow = true;
@@ -217,13 +217,13 @@ function createSand(environment) {
   // The bed seen edge-on through the glass.
   const bed = new THREE.Mesh(
     new THREE.BoxGeometry(width, 0.3, depth),
-    plain(environment, { color: 0xbdb09a, roughness: 1 }),
+    finish({ color: 0xbdb09a, roughness: 1 }),
   );
   bed.position.y = 0.1;
 
   return [surface, bed];
 }
 
-export function createRockwork(scene, environment = null) {
-  scene.add(createRock(), ...createSand(environment));
+export function createRockwork(scene) {
+  scene.add(createRock(), ...createSand());
 }

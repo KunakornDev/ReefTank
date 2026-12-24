@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { ANEMONE_SITE } from '../sim/terrain.js';
 import { TAU, damp, smoothstep } from '../util/math.js';
 import { createSceneryRandom } from '../util/random.js';
+import { unseen } from './shaders.js';
 import { createSurface, defineSurface, paintEvenly } from './surfaces.js';
 import { submerge } from './water.js';
 
@@ -33,7 +34,7 @@ const COLORS = {
  * crowd toward the tip, where the bulb needs them. The shader shapes it.
  */
 function createTentacleGeometry() {
-  const geometry = new THREE.CylinderGeometry(1, 1, 1, 9, 16, true);
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, 8, 13, true);
   geometry.translate(0, 0.5, 0);
   const points = geometry.attributes.position;
   for (let i = 0; i < points.count; i++) {
@@ -159,20 +160,19 @@ function createTentacles(uniforms) {
  * once a frame instead of twice.
  */
 function createShadowCaster() {
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 20, 5, 0, TAU, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
-  );
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 5, 0, TAU, 0, Math.PI / 2), unseen());
+  dome.material.shadowSide = THREE.DoubleSide;
   dome.scale.set(CROWN.radius, CROWN.height, CROWN.radius);
   dome.castShadow = true;
   return dome;
 }
 
 const DISC = defineSurface({
+  noises: { mottle: 30 },
   glsl: /* glsl */ `
     // Fine pale lines radiate across the disc from the mouth.
     float rays = 0.5 + 0.5 * sin(atan(vPatch.y, vPatch.x) * 46.0);
-    diffuseColor.rgb *= 0.85 + 0.3 * valueNoise(vWorld * 30.0);
+    diffuseColor.rgb *= 0.85 + 0.3 * mottle;
     diffuseColor.rgb *= 1.0 + 0.15 * rays * vGlow;
     glow = 1.0;
   `,

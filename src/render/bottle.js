@@ -7,8 +7,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TANK } from '../config.js';
 import { FOOD_DROPS } from '../sim/layout.js';
+import { createCanvas } from '../util/canvas.js';
 import { TAU, easeInOut, saturate } from '../util/math.js';
-import { printed } from './finishes.js';
+import { finish } from './finishes.js';
 
 /** Seconds for the lift, the shake and the return. */
 const TIMING = Object.freeze({ lift: 0.95, shake: 2.6, back: 1.05 });
@@ -94,9 +95,7 @@ function drawLabelFish(ctx, x, y, scale) {
 
 /** The printed label: a picture, no words. */
 function createLabel() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 400;
+  const canvas = createCanvas(1024, 400);
   const ctx = canvas.getContext('2d');
 
   const sea = ctx.createLinearGradient(0, 0, 0, 400);
@@ -168,13 +167,13 @@ function createLabel() {
 
 /**
  * @param {THREE.Scene} scene
- * @param {{ home: THREE.Vector3, environment: THREE.Texture }} options
+ * @param {{ home: THREE.Vector3 }} options
  */
-export function createBottle(scene, { home, environment }) {
+export function createBottle(scene, { home }) {
   const jar = new THREE.Group();
-  const plastic = printed(environment, { color: 0xf3ead2, roughness: 0.3, reflection: 1 });
-  const red = printed(environment, { color: 0xd9480a, roughness: 0.3, reflection: 1 });
-  const flakes = printed(environment, { color: 0x6b4526, roughness: 1, reflection: 0 });
+  const plastic = finish({ color: 0xf3ead2, roughness: 0.3, reflection: 1 });
+  const red = finish({ color: 0xd9480a, roughness: 0.3, reflection: 1 });
+  const flakes = finish({ color: 0x6b4526, roughness: 1, reflection: 0 });
 
   jar.add(
     lathe(
@@ -206,7 +205,7 @@ export function createBottle(scene, { home, environment }) {
 
   const label = new THREE.Mesh(
     new THREE.CylinderGeometry(0.446, 0.446, 0.8, 64, 1, true, Math.PI, TAU),
-    printed(environment, { picture: createLabel(), roughness: 0.36, reflection: 1 }),
+    finish({ picture: createLabel(), roughness: 0.36, reflection: 1 }),
   );
   label.position.y = 0.55;
   jar.add(label);

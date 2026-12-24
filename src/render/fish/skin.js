@@ -9,7 +9,7 @@ import {
   PECTORAL_PATCH,
   SIDE_VIEW,
   clipped,
-  createCanvas,
+  createSideCanvas,
   fillCurve,
   gradient,
   heightToNormalMap,
@@ -161,7 +161,7 @@ function paintHead(ctx, anatomy, { line, soft }) {
 }
 
 function paintColor(anatomy, shape) {
-  const canvas = createCanvas();
+  const canvas = createSideCanvas();
   const ctx = canvas.getContext('2d');
   anatomy.paint(ctx, shape);
   paintRays(ctx, shape, anatomy.rayInk);
@@ -177,8 +177,8 @@ function paintColor(anatomy, shape) {
 
 /** Greyscale heights: lighter is higher. Mid grey is the untouched surface. */
 function paintRelief(anatomy, shape) {
-  const canvas = createCanvas();
-  const ctx = canvas.getContext('2d', { willReadFrequently: true }); // for its normal map
+  const canvas = createSideCanvas();
+  const ctx = canvas.getContext('2d');
   ctx.fillStyle = 'rgb(128, 128, 128)';
   ctx.fillRect(0, 0, SIDE_VIEW.width, SIDE_VIEW.height);
 

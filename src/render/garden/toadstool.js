@@ -46,15 +46,15 @@ const POLYP_STALK_COLOR = 0xb89a6a;
 const POLYP_TIP_COLOR = 0xf6f1c8;
 
 const LEATHER = defineSurface({
+  noises: { blotches: 9, fine: 70 },
   glsl: /* glsl */ `
   // vPatch: under the cap and down the stalk, a unit vector that points round
   // the axis; nothing on top. Leather: faint wrinkles down the stalk and out
   // under the cap, and a fine, even grain all over.
   float around = atan(vPatch.y, vPatch.x + 1e-5);
-  float blotches = valueNoise(vWorld * 9.0);
   float wrinkles = sin(around * 30.0 + 12.0 * blotches) + 0.6 * sin(around * 13.0 - 9.0 * blotches);
   wrinkles *= length(vPatch) * resolved(0.014);
-  float grain = valueNoise(vWorld * 70.0) * resolved(0.012);
+  float grain = fine * resolved(0.012);
   diffuseColor.rgb *= 0.8 + 0.02 * wrinkles + 0.14 * grain + 0.2 * blotches;
   relief = wrinkles * 0.0005 + grain * 0.003;
 `,
