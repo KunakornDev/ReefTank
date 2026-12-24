@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 import { TAU, smoothstep } from '../../util/math.js';
 import { noise } from '../../util/noise.js';
+import { createSurface, defineSurface } from '../surfaces.js';
 import { addEncrustingBase } from './encrusting.js';
 import { MeshData, stitchGrid } from './shapes.js';
-import { createTissue } from './tissue.js';
 
 /**
  * The plates, from the lowest and widest up to the innermost. `height` is
@@ -31,7 +31,9 @@ const RADIAL_STEPS = 9;
 const BODY_COLOR = 0xd2622c;
 const RIM_COLOR = 0xffd9b8;
 
-const PLATE_SURFACE = /* glsl */ `
+const PLATE = defineSurface({
+  instanced: true,
+  glsl: /* glsl */ `
   // vPatch: the angle around the whorl, and 0 at its middle .. 1 at the rim.
   float ridgePhase = vPatch.x * 110.0 + valueNoise(vWorld * 5.0);
   float ridges = sin(ridgePhase) * (1.0 - smoothstep(0.6, 2.0, fwidth(ridgePhase)));
@@ -45,7 +47,8 @@ const PLATE_SURFACE = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.47, 0.38), 0.5) * 0.85;
     glow *= 0.2;
   }
-`;
+`,
+});
 
 const point = new THREE.Vector3();
 const color = new THREE.Color();
@@ -130,13 +133,11 @@ export function createPlate(seat) {
         .lerp(colors.rim, smoothstep(0.7, 1, fraction) * 0.8),
   });
 
-  const material = createTissue({
-    key: 'plate',
-    surface: PLATE_SURFACE,
-    fluorescence: 0.35,
-    parameters: { side: THREE.DoubleSide, roughness: 0.7 },
-  });
-  const coral = new THREE.Mesh(mesh.toGeometry(), material);
+  // One instance: the surfaces that show both their sides share the instanced shader.
+  const material = createSurface(PLATE, { fluorescence: 0.35, roughness: 0.7 });
+  const coral = new THREE.InstancedMesh(mesh.toGeometry(), material, 1);
+  coral.setMatrixAt(0, new THREE.Matrix4());
+  coral.setColorAt(0, new THREE.Color(1, 1, 1));
   coral.castShadow = true;
   coral.receiveShadow = true;
   return coral;

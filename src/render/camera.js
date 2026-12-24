@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TANK } from '../config.js';
+import { frameTank } from '../framing.js';
 
 const FLY_SECONDS = 1.4;
 /** A frame slower than this, on average, means the device is struggling. */
@@ -37,12 +38,10 @@ export function createCameraRig(canvas, renderer) {
 
   /** The view that shows the whole tank and the food jar beside it. */
   function homeView() {
-    const portrait = camera.aspect < 1;
+    const { position, target } = frameTank(camera.aspect);
     return {
-      position: portrait
-        ? new THREE.Vector3(0.5, 4.6, Math.max(10.8, 8.9 / camera.aspect))
-        : new THREE.Vector3(1.6, 4.3, 12),
-      target: new THREE.Vector3(portrait ? 0.38 : 0.45, portrait ? 3.3 : 3.05, 0),
+      position: new THREE.Vector3(...position),
+      target: new THREE.Vector3(...target),
     };
   }
 
@@ -53,7 +52,7 @@ export function createCameraRig(canvas, renderer) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * quality);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    camera.fov = camera.aspect < 1 ? 44 : 38;
+    camera.fov = (Math.atan(frameTank(camera.aspect).slope) * 360) / Math.PI;
     camera.updateProjectionMatrix();
   }
 
@@ -101,5 +100,5 @@ export function createCameraRig(canvas, renderer) {
   controls.target.copy(home.target);
   controls.update();
 
-  return { camera, controls, update, goHome, watchFrameTime };
+  return { camera, controls, update, goHome, resize, watchFrameTime };
 }

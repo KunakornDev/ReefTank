@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import { TAU, clamp, lerp, smoothstep } from '../../util/math.js';
 import { noise } from '../../util/noise.js';
 import { createSceneryRandom } from '../../util/random.js';
+import { createSurface, defineSurface } from '../surfaces.js';
 import { MeshData, stitchFan, stitchGrid } from './shapes.js';
-import { createTissue } from './tissue.js';
 
 const DOME_RADIUS = 0.27;
 /** The dome is a little wider than it is deep, and lower than a half ball. */
@@ -40,14 +40,19 @@ const RIB_REACH = 3;
 const VALLEY_COLOR = 0x55cf8a;
 const WALL_COLOR = 0x7a4a34;
 
-const DECLARATIONS = /* glsl */ `
+const MAZE = defineSurface({
+  declarations: /* glsl */ `
   // r: height, 0 in a valley .. 1 on the crest of a wall; g: fine ribs down the walls
   uniform sampler2D uMaze;
   uniform vec3 uValleyColor;
   uniform vec3 uWallColor;
-`;
-
-const SURFACE = /* glsl */ `
+`,
+  uniforms: {
+    uMaze: { value: null },
+    uValleyColor: { value: new THREE.Color(VALLEY_COLOR) },
+    uWallColor: { value: new THREE.Color(WALL_COLOR) },
+  },
+  glsl: /* glsl */ `
   vec2 maze = texture2D(uMaze, vPatch).rg;
   float wall = smoothstep(0.2, 0.62, maze.r);
   float ribs = (maze.g - 0.5) * wall * resolved(0.004);
@@ -61,7 +66,8 @@ const SURFACE = /* glsl */ `
 
   relief = (maze.r + 0.5 * ribs) * 0.024;
   glow = 1.0 - wall;
-`;
+`,
+});
 
 const point = new THREE.Vector3();
 
@@ -233,18 +239,8 @@ function createDomeGeometry() {
  * @returns {THREE.Mesh}
  */
 export function createBrain() {
-  const material = createTissue({
-    key: 'brain',
-    surface: SURFACE,
-    declarations: DECLARATIONS,
-    fluorescence: 0.26,
-    uniforms: {
-      uMaze: { value: createMazeTexture() },
-      uValleyColor: { value: new THREE.Color(VALLEY_COLOR) },
-      uWallColor: { value: new THREE.Color(WALL_COLOR) },
-    },
-  });
-  const coral = new THREE.Mesh(createDomeGeometry(), material);
+  MAZE.uniforms.uMaze.value = createMazeTexture();
+  const coral = new THREE.Mesh(createDomeGeometry(), createSurface(MAZE, { fluorescence: 0.26 }));
   coral.castShadow = true;
   coral.receiveShadow = true;
   return coral;

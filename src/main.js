@@ -5,6 +5,7 @@
  * scientific name, tap the jar beside the tank to feed.
  */
 
+import { SWIMMERS, swimIn } from './opening/swimmers.js';
 import { createScene } from './render/scene.js';
 import { createLife } from './sim/life.js';
 import { createStorage } from './storage.js';
@@ -13,9 +14,14 @@ const AUTOSAVE_SECONDS = 15;
 const NAME_SECONDS = 4.5;
 /** A cloud save replaces the local one only if it is clearly newer. */
 const NEWER_BY = 60000;
+/** The living tank fades in over the opening picture; index.html says how fast. */
+const FADE_SECONDS = 0.6;
 
 const storage = createStorage();
 const hoursSince = (time) => (Date.now() - time) / 3600000;
+
+/** Started by index.html, before this script was even fetched. */
+const { opening } = window;
 
 /** Opens a saved tank (or a fresh one) and lets the time away pass in it. */
 function openLife(record) {
@@ -27,6 +33,13 @@ function openLife(record) {
 const local = storage.loadLocal();
 let life = openLife(local);
 let keeperHasActed = false;
+
+/** Puts the fish where the opening picture shows them at this moment. */
+function joinOpening() {
+  const time = opening.time();
+  for (const swimmer of SWIMMERS) life.place(swimmer.id, swimIn(swimmer, time));
+}
+joinOpening();
 
 // ----- the name tag -----
 
@@ -51,7 +64,7 @@ function placeNameTag(now) {
 
 // ----- the tank -----
 
-const scene = createScene(document.getElementById('tank'), () => life, {
+const scene = await createScene(document.getElementById('tank'), () => life, {
   name: showName,
   feed(drop) {
     keeperHasActed = true;
@@ -69,11 +82,22 @@ storage.connectCloud().then((cloud) => {
   }
 });
 
+// ----- the opening -----
+
+let fading = FADE_SECONDS; // seconds until the opening picture has gone
+
+/** While the tank fades in, the water and the fish keep to those in the picture. */
+function followOpening(seconds) {
+  scene.setTime(opening.time());
+  joinOpening();
+  fading -= seconds;
+  if (fading <= 0) opening.close();
+}
+
 // ----- the loop -----
 
 let previous = performance.now();
 let sinceSave = 0;
-let isLive = false;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -81,18 +105,15 @@ function frame(now) {
   previous = now;
   if (document.hidden) return;
 
-  life.step(seconds);
+  if (fading > 0) followOpening(seconds);
+  else life.step(seconds);
   for (const event of life.drainEvents()) {
     if (event.type === 'meal') scene.feederTurns();
   }
   scene.frame(seconds);
   placeNameTag(now);
 
-  if (!isLive) {
-    isLive = true;
-    document.body.classList.add('live'); // fades in over the still picture
-    window.ready = true; // the tools wait for this
-  }
+  document.body.classList.add('live'); // the first time, this starts the fade
   sinceSave += seconds;
   if (sinceSave > AUTOSAVE_SECONDS) {
     sinceSave = 0;
@@ -106,9 +127,10 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => storage.save(life.save()));
 
-scene.ready.then(() => requestAnimationFrame(frame));
+requestAnimationFrame(frame);
 
 // For tests and tinkering: open the page with ?debug to reach the internals.
+window.ready = true;
 if (new URLSearchParams(window.location.search).has('debug')) {
   window.reef = {
     scene,

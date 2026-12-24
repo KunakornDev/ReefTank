@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TANK } from '../config.js';
 import { saturate } from '../util/math.js';
 import { FLAKE_AIR_TIME } from './bottle.js';
-import { submerge } from './water.js';
+import { createSurface, defineSurface, paintEvenly } from './surfaces.js';
 
 const CAPACITY = 80;
 const COLORS = [0xc8452c, 0xd9953a, 0x6f9a3a, 0x9a5a2c, 0xe0b25a].map(
@@ -15,6 +15,9 @@ const COLORS = [0xc8452c, 0xd9953a, 0x6f9a3a, 0x9a5a2c, 0xe0b25a].map(
 const AIR_SPIN = 9;
 /** A flake at rest lies face up. */
 const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+
+/** Thin enough for a little light to come through. */
+const FLAKE = defineSurface({ instanced: true, glsl: 'glow = 1.0;' });
 
 const matrix = new THREE.Matrix4();
 const rotation = new THREE.Euler();
@@ -29,11 +32,13 @@ export function createFlakes(scene) {
   for (let i = 1; i < corners.count; i++) corners.setZ(i, (i % 2 ? 1 : -1) * 0.006);
   geometry.computeVertexNormals();
 
-  const material = submerge(
-    new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }),
-    { key: 'flake', emissive: 'totalEmissiveRadiance += diffuseColor.rgb * 0.12 * uLight;' },
+  paintEvenly(geometry, 0xffffff); // each flake has its own colour
+
+  const mesh = new THREE.InstancedMesh(
+    geometry,
+    createSurface(FLAKE, { fluorescence: 0.12 }),
+    CAPACITY,
   );
-  const mesh = new THREE.InstancedMesh(geometry, material, CAPACITY);
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.setColorAt(0, COLORS[0]); // creates the per-flake colours

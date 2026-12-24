@@ -134,6 +134,14 @@ export function createSwimmer(heading, index) {
   };
 }
 
+/** Sets a swimmer's fins and heading to match the way its body is moving already. */
+export function steady({ motion, forward, velocity }) {
+  motion.drive.copy(velocity);
+  motion.yaw = Math.atan2(forward.x, forward.z);
+  motion.pitch = 0;
+  motion.yawRate = 0;
+}
+
 /**
  * Moves a swimmer by one step toward `animal.intent.aim`.
  *

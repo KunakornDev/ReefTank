@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { TAU, lerp, smoothstep } from '../../util/math.js';
 import { createSceneryRandom } from '../../util/random.js';
+import { createSurface, defineSurface } from '../surfaces.js';
 import { addEncrustingBase } from './encrusting.js';
 import { reachFromSeat } from './seat.js';
 import {
@@ -18,7 +19,6 @@ import {
   stitchGrid,
 } from './shapes.js';
 import { createTentacles } from './tentacles.js';
-import { createTissue } from './tissue.js';
 
 /**
  * Where each cup's rim sits, in the coral's own units. The colony leans a
@@ -58,7 +58,8 @@ const AGED_BONE_COLOR = 0x6b674b;
 const FLESH_COLOR = 0x4f6330;
 const KNOB_COLOR = 0xe4f29c;
 
-const SKELETON_SURFACE = /* glsl */ `
+const SKELETON = defineSurface({
+  glsl: /* glsl */ `
   // vPatch: on the bone, a unit vector that points round the stalk; nothing
   // on the flesh. Fine ribs run down the outside of every cup, and the old
   // skeleton is pitted.
@@ -66,7 +67,8 @@ const SKELETON_SURFACE = /* glsl */ `
   float pitting = valueNoise(vWorld * 42.0);
   diffuseColor.rgb *= 0.78 + 0.12 * ribs + 0.3 * pitting;
   relief = ribs * 0.004 + pitting * 0.007;
-`;
+`,
+});
 
 const point = new THREE.Vector3();
 const color = new THREE.Color();
@@ -192,14 +194,7 @@ export function createTorch(seat) {
     colorAt: () => colors.agedBone,
   });
 
-  const stalks = new THREE.Mesh(
-    skeleton.toGeometry(),
-    createTissue({
-      key: 'torch-skeleton',
-      surface: SKELETON_SURFACE,
-      parameters: { roughness: 0.9 },
-    }),
-  );
+  const stalks = new THREE.Mesh(skeleton.toGeometry(), createSurface(SKELETON, { roughness: 0.9 }));
   stalks.castShadow = true;
   stalks.receiveShadow = true;
 

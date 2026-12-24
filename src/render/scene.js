@@ -23,12 +23,24 @@ import { createWater } from './water.js';
 /** Where the food jar stands on the table, to the right of the tank. */
 const BOTTLE_HOME = [3.02, 1.85];
 
+/** Lets the browser see to other things, such as a finger on the screen. */
+const breathe = () => new Promise((resolve) => setTimeout(resolve));
+/** The next frame; or soon, if the page is hidden and draws none. */
+const nextFrame = () =>
+  new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+    setTimeout(resolve, 100);
+  });
+
 /**
+ * Builds the tank piece by piece, so that the page never freezes, and
+ * resolves when it can be drawn without a hitch.
+ *
  * @param {HTMLCanvasElement} canvas
  * @param {() => object} getLife   the current simulation (it can be swapped when a save arrives)
  * @param {object} on              `name({ sciName, anchor } | null)`, `feed({ x, z, delay })` -> boolean
  */
-export function createScene(canvas, getLife, on) {
+export async function createScene(canvas, getLife, on) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -40,20 +52,41 @@ export function createScene(canvas, getLife, on) {
 
   const scene = new THREE.Scene();
   const rig = createCameraRig(canvas, renderer);
-  const environment = createEnvironment(renderer);
-
-  const room = createRoom(scene, environment);
-  const water = createWater(scene);
   createLighting(scene);
-  createRockwork(scene);
-  const garden = createGarden(scene);
-  const anemone = createAnemone(scene);
+
+  const pieces = []; // { object, compiled }: everything to be drawn, in the order it was built
+
+  /**
+   * Builds one part of the tank. Its shaders are compiled in the background,
+   * by the graphics driver, while the next part is being built.
+   */
+  async function add(build) {
+    const before = scene.children.length;
+    const part = build();
+    for (const object of scene.children.slice(before)) {
+      pieces.push({ object, compiled: renderer.compileAsync(object, rig.camera, scene) });
+    }
+    await breathe();
+    return part;
+  }
+
+  const life = getLife();
+  const environment = await add(() => createEnvironment(renderer));
+  const water = await add(() => createWater(scene));
+  await add(() => createRockwork(scene, environment));
+  const garden = await add(() => createGarden(scene));
+  const anemone = await add(() => createAnemone(scene));
   const cast = createCast(scene);
-  const flakes = createFlakes(scene);
-  const bottle = createBottle(scene, {
-    home: new THREE.Vector3(BOTTLE_HOME[0], room.tableTop, BOTTLE_HOME[1]),
-    environment,
-  });
+  for (const animal of life.animals) await add(() => cast.add(animal));
+  await add(() => cast.syncSpareShells(life.spareShells));
+  const flakes = await add(() => createFlakes(scene));
+  const room = await add(() => createRoom(scene, environment));
+  const bottle = await add(() =>
+    createBottle(scene, {
+      home: new THREE.Vector3(BOTTLE_HOME[0], room.tableTop, BOTTLE_HOME[1]),
+      environment,
+    }),
+  );
 
   const feederMouth = new THREE.Vector3(
     -TANK.halfWidth + 0.3,
@@ -87,18 +120,49 @@ export function createScene(canvas, getLife, on) {
   });
 
   const anchor = new THREE.Vector3();
+  let frames = 0;
 
-  // Build every animal and compile every shader before the first frame, so
-  // the tank does not stutter while it opens.
-  cast.update(getLife(), 0);
-  const ready = renderer.compileAsync(scene, rig.camera).catch(() => {});
+  /**
+   * A shader costs a moment more when it is first drawn with. Drawing the
+   * pieces one by one, a few pixels small, spreads those moments out: at most
+   * a few new shaders to a frame.
+   */
+  async function warmUp() {
+    const drawn = new Set();
+    /** True if `object` shows a shader that nothing before it has used. */
+    const isNew = (object) => {
+      const known = drawn.size;
+      object.traverse(({ material }) => {
+        for (const each of material ? [material].flat() : []) {
+          drawn.add(renderer.properties.get(each).currentProgram);
+        }
+      });
+      return drawn.size > known;
+    };
+
+    for (const { object } of pieces) object.visible = false;
+    renderer.setViewport(0, 0, 4, 4);
+    for (const { object, compiled } of pieces) {
+      await compiled;
+      object.visible = true;
+      renderer.render(scene, rig.camera);
+      object.visible = false;
+      if (isNew(object)) await nextFrame();
+    }
+    for (const { object } of pieces) object.visible = true;
+    renderer.shadowMap.autoUpdate = false; // from here on `frame` says when
+    rig.resize();
+  }
+
+  rig.camera.updateMatrixWorld();
+  await warmUp();
 
   return {
-    /** Resolves when the first frame can be drawn without a hitch. */
-    ready,
-
     /** Internals, for tests and tinkering only. */
     debug: { renderer, scene, camera: rig.camera, controls: rig.controls },
+
+    /** Sets the water's clock, in seconds. */
+    setTime: water.setTime,
 
     /** Draws one frame, `dt` seconds after the last. */
     frame(dt) {
@@ -111,6 +175,8 @@ export function createScene(canvas, getLife, on) {
       flakes.update(life.foods, flakeSource);
       rig.update(dt);
       rig.watchFrameTime(dt);
+      // Nothing here moves so fast that its shadow must be drawn afresh in every frame.
+      renderer.shadowMap.needsUpdate = frames++ % 2 === 0;
       renderer.render(scene, rig.camera);
     },
 

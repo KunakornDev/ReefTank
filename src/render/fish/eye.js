@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { createBody } from './anatomy.js';
+import { shadowless } from '../shaders.js';
 import { submerge } from '../water.js';
 
 const DOME = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(
@@ -48,21 +49,23 @@ export function createEyes(anatomy) {
       uRing: { value: new THREE.Color(ring) },
       uRim: { value: new THREE.Color(rim) },
     };
-    const material = submerge(
-      new THREE.MeshPhysicalMaterial({ roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04 }),
-      {
-        key: 'eye',
-        uniforms,
-        vertexHead: 'varying vec3 vEye;',
-        vertex: 'vEye = position;',
-        fragmentHead: /* glsl */ `
+    const material = shadowless(
+      submerge(
+        new THREE.MeshPhysicalMaterial({ roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04 }),
+        {
+          key: 'eye',
+          uniforms,
+          vertexHead: 'varying vec3 vEye;',
+          vertex: 'vEye = position;',
+          fragmentHead: /* glsl */ `
           varying vec3 vEye;
           uniform vec2 uGaze, uSize;
           uniform vec3 uIris, uRing, uRim;
         `,
-        albedo: ALBEDO,
-        emissive: 'totalEmissiveRadiance += diffuseColor.rgb * 0.05 * uLight;',
-      },
+          albedo: ALBEDO,
+          emissive: 'totalEmissiveRadiance += diffuseColor.rgb * 0.05 * uLight;',
+        },
+      ),
     );
 
     const mesh = new THREE.Mesh(DOME, material);

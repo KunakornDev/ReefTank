@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { TAU, lerp, smoothstep } from '../../util/math.js';
 import { noise } from '../../util/noise.js';
 import { createSceneryRandom } from '../../util/random.js';
+import { createSurface, defineSurface } from '../surfaces.js';
 import { addEncrustingBase } from './encrusting.js';
 import {
   GOLDEN_ANGLE,
@@ -17,7 +18,6 @@ import {
   stitchFan,
   stitchGrid,
 } from './shapes.js';
-import { createTissue } from './tissue.js';
 
 /** Growth form and colours, by the `tint` named in the layout. */
 const VARIETIES = {
@@ -71,7 +71,8 @@ const CUP_HEIGHT = 1.7;
 /** The cup at the very tip of a branch is the one that grows: longer than the rest. */
 const AXIAL_STRETCH = 1.5;
 
-const BRANCH_SURFACE = /* glsl */ `
+const BRANCH = defineSurface({
+  glsl: /* glsl */ `
   // Between the modelled cups the skin is crowded with smaller ones, each a
   // raised lip round a dark pit. They sit on a loose lattice through space;
   // the branch cuts through it, so they come out in uneven sizes.
@@ -86,12 +87,16 @@ const BRANCH_SURFACE = /* glsl */ `
   float grain = valueNoise(vWorld * 30.0);
   diffuseColor.rgb *= (0.8 + 0.3 * grain) * (1.0 + 0.18 * lip - 0.55 * pit);
   relief = lip * 0.004 - pit * 0.004 + grain * 0.003;
-`;
+`,
+});
 
-const CUP_SURFACE = /* glsl */ `
+const CUP = defineSurface({
+  instanced: true,
+  glsl: /* glsl */ `
   // The hollow of a cup lies in shadow; its lip catches the light.
   diffuseColor.rgb *= gl_FrontFacing ? 0.7 + 0.3 * vPatch.y : 0.3;
-`;
+`,
+});
 
 const point = new THREE.Vector3();
 const outward = new THREE.Vector3();
@@ -302,12 +307,7 @@ function createCupGeometry() {
 
 /** All the modelled cups of a colony as one instanced mesh. */
 function createCups(cups) {
-  const material = createTissue({
-    key: 'staghorn-cup',
-    surface: CUP_SURFACE,
-    fluorescence: 0.4,
-    parameters: { side: THREE.DoubleSide },
-  });
+  const material = createSurface(CUP, { fluorescence: 0.4 });
   const mesh = new THREE.InstancedMesh(createCupGeometry(), material, cups.length);
   const matrix = new THREE.Matrix4();
   const orientation = new THREE.Quaternion();
@@ -356,7 +356,7 @@ export function createStaghorn(seat, { tint }) {
 
   const branches = new THREE.Mesh(
     colony.mesh.toGeometry(),
-    createTissue({ key: 'staghorn-branch', surface: BRANCH_SURFACE, fluorescence: 0.4 }),
+    createSurface(BRANCH, { fluorescence: 0.4 }),
   );
   branches.castShadow = true;
   branches.receiveShadow = true;

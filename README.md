@@ -50,8 +50,8 @@ AI at run time.
 
 ## Running it
 
-There is no build step. Serve the folder with any static file server and open
-`index.html`; three.js is loaded from a CDN.
+Serve the folder with any static file server and open `index.html`. Everything
+the page loads is in the repository; nothing comes from anywhere else.
 
 ```sh
 npm start          # python3 -m http.server 8080
@@ -63,12 +63,17 @@ main, / (root)_.
 ## How it is put together
 
 ```
-index.html             the page: a canvas and a name tag
-assets/                photographs of the tank, shown until the living one is ready
+index.html             the page: the opening picture, the tank, a name tag
+dist/                  the two scripts that the page loads, bundled from src/
+assets/                the pictures it opens with, and the font of the name tag
 src/
   main.js              start-up, the frame loop, saving
   config.js            tank size, strength of the current, the clock
+  framing.js           how the tank fits on a screen
   storage.js           saves in the browser (and in Claude, when hosted there)
+  opening/             the photograph that is alive until the tank is ready
+    picture.js         ripples, sway and swimming fish over a photograph
+    swimmers.js        where the fish swim while the tank opens
   sim/                 the animals' lives: no drawing in here
     life.js            createLife(): clock, meals, stepping, saving
     terrain.js         the rock and sand as a distance field
@@ -77,6 +82,8 @@ src/
   render/              three.js: no decisions in here
     scene.js           assembles everything around one renderer
     water.js           submerge(): rippling light and haze for any material
+    surfaces.js        one shader for rock, sand and every coral that holds still
+    finishes.js        one shader each for plain and for printed things in the room
     room.js            wall, table, glass tank, lamp, pump, feeder
     rockwork.js        live rock and sand, meshed from the terrain
     anemone.js         the bubble-tip anemone
@@ -88,8 +95,8 @@ src/
   util/                maths, noise, seeded random
 dev/                   a stage for looking at one part at a time
 docs/                  how the two halves fit together
-tools/                 headless screenshots, the opening photographs, a page check
-test/                  tests of the simulation
+tools/                 the build, headless screenshots, the opening pictures, a page check
+test/                  tests of the simulation and of the opening
 ```
 
 The simulation and the picture meet in one place: each animal carries a `view`
@@ -103,10 +110,14 @@ Units: 1 = 10 cm. The tank is 50 x 42 cm with 52.5 cm of water.
 ## Development
 
 ```sh
-npm install        # three.js for the tests and the stage, and prettier
-npm test           # the simulation, about half a minute
+npm install        # three.js, the bundler and prettier
+npm run build      # src/ into dist/; add "-- --watch" to rebuild after every change
+npm test           # about half a minute
 npm run format     # prettier
 ```
+
+GitHub Pages serves the repository as it is, so `dist/` is committed: build
+before you commit. A test fails if it is out of date.
 
 `dev/stage.html?part=fish` (or `anemone`, `garden`, `crustaceans`, `room`,
 `bottle`) shows a single part under the tank's water and light.
@@ -115,8 +126,8 @@ Two Python scripts drive a headless Chromium through
 [Playwright](https://playwright.dev/python/); both expect a server on port 8124
 (`python3 -m http.server 8124`). `tools/shot.py` takes screenshots of any page
 here. `npm run check` opens the real page, looks for errors, taps every animal
-for its name and taps the jar. `tools/still.py` retakes the photographs that the
-page opens with.
+for its name and taps the jar. `tools/still.py` retakes the pictures that the
+page opens with: run it after a change to how the tank looks, between two builds.
 
 ## ภาษาไทย
 
@@ -127,4 +138,5 @@ page opens with.
 - แตะสัตว์ ปะการัง หรือสาหร่าย เพื่อดูชื่อวิทยาศาสตร์
 - แตะขวดอาหารข้างตู้เพื่อให้อาหาร (มีเครื่องให้อาหารอัตโนมัติวันละ 3 มื้อด้วย)
 
-เปิดใช้ได้โดยเสิร์ฟโฟลเดอร์นี้ด้วย static server ใดก็ได้ ไม่ต้อง build
+เปิดใช้ได้โดยเสิร์ฟโฟลเดอร์นี้ด้วย static server ใดก็ได้
+ถ้าแก้โค้ดใน `src/` ให้รัน `npm run build` ก่อน commit

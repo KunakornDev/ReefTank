@@ -4,9 +4,11 @@
  */
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TANK } from '../config.js';
 import { FOOD_DROPS } from '../sim/layout.js';
 import { TAU, easeInOut, saturate } from '../util/math.js';
+import { printed } from './finishes.js';
 
 /** Seconds for the lift, the shake and the return. */
 const TIMING = Object.freeze({ lift: 0.95, shake: 2.6, back: 1.05 });
@@ -170,20 +172,9 @@ function createLabel() {
  */
 export function createBottle(scene, { home, environment }) {
   const jar = new THREE.Group();
-  const shine = { envMap: environment, envMapIntensity: 0.7 };
-  const plastic = new THREE.MeshPhysicalMaterial({
-    color: 0xf3ead2,
-    roughness: 0.35,
-    clearcoat: 0.5,
-    ...shine,
-  });
-  const red = new THREE.MeshPhysicalMaterial({
-    color: 0xd9480a,
-    roughness: 0.35,
-    clearcoat: 0.4,
-    ...shine,
-  });
-  const flakes = new THREE.MeshStandardMaterial({ color: 0x6b4526, roughness: 1 });
+  const plastic = printed(environment, { color: 0xf3ead2, roughness: 0.3, reflection: 1 });
+  const red = printed(environment, { color: 0xd9480a, roughness: 0.3, reflection: 1 });
+  const flakes = printed(environment, { color: 0x6b4526, roughness: 1, reflection: 0 });
 
   jar.add(
     lathe(
@@ -215,26 +206,17 @@ export function createBottle(scene, { home, environment }) {
 
   const label = new THREE.Mesh(
     new THREE.CylinderGeometry(0.446, 0.446, 0.8, 64, 1, true, Math.PI, TAU),
-    new THREE.MeshPhysicalMaterial({
-      map: createLabel(),
-      roughness: 0.42,
-      clearcoat: 0.35,
-      ...shine,
-    }),
+    printed(environment, { picture: createLabel(), roughness: 0.36, reflection: 1 }),
   );
   label.position.y = 0.55;
   jar.add(label);
 
   // Grip ribs round the cap, the food seen through its opening, and the flip lid.
-  const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.014, 0.11, 0.014), red, 36);
-  const ribMatrix = new THREE.Matrix4();
-  for (let i = 0; i < 36; i++) {
-    const angle = (i / 36) * TAU;
-    ribMatrix
-      .makeRotationY(angle)
-      .setPosition(Math.sin(angle) * 0.377, 1.27, Math.cos(angle) * 0.377);
-    ribs.setMatrixAt(i, ribMatrix);
-  }
+  const rib = new THREE.BoxGeometry(0.014, 0.11, 0.014).translate(0, 1.27, 0.377);
+  const ribs = new THREE.Mesh(
+    mergeGeometries(Array.from({ length: 36 }, (_, i) => rib.clone().rotateY((i / 36) * TAU))),
+    red,
+  );
   const contents = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24).rotateX(-Math.PI / 2), flakes);
   contents.position.y = 1.335;
   const lid = new THREE.Group();

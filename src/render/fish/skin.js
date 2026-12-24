@@ -178,7 +178,7 @@ function paintColor(anatomy, shape) {
 /** Greyscale heights: lighter is higher. Mid grey is the untouched surface. */
 function paintRelief(anatomy, shape) {
   const canvas = createCanvas();
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true }); // for its normal map
   ctx.fillStyle = 'rgb(128, 128, 128)';
   ctx.fillRect(0, 0, SIDE_VIEW.width, SIDE_VIEW.height);
 

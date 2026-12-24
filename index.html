@@ -9,11 +9,17 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#3b322c" />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Literata:ital,wght@1,500&display=swap"
-    />
+    <!-- The living tank: fetched at once, but behind the photograph in the queue. -->
+    <link rel="modulepreload" href="dist/reef.js?v=f3d4b6da" fetchpriority="low" />
     <style>
+      @font-face {
+        font-family: Literata;
+        font-style: italic;
+        font-weight: 500;
+        font-display: swap;
+        src: url('assets/literata-italic.woff2?v=f3d4b6da') format('woff2');
+      }
+
       html,
       body {
         height: 100%;
@@ -31,6 +37,7 @@
       }
 
       #tank,
+      #picture,
       #still {
         position: absolute;
         inset: 0;
@@ -39,18 +46,23 @@
         height: 100%;
       }
 
-      /* A photograph of the tank stands in until the living one has drawn its first frame. */
+      /*
+       * Three layers, each taking over from the one before: a photograph of the tank, the same
+       * photograph set in motion, and the living tank once it can draw without a hitch.
+       */
       #still {
         object-fit: cover;
       }
 
       #tank {
         touch-action: none;
+        pointer-events: none;
         opacity: 0;
-        transition: opacity 0.5s;
+        transition: opacity 0.6s;
       }
 
       .live #tank {
+        pointer-events: auto;
         opacity: 1;
       }
 
@@ -104,11 +116,12 @@
   </head>
   <body>
     <picture>
-      <source media="(min-aspect-ratio: 1/1)" srcset="assets/tank-wide.webp" />
-      <source media="(min-aspect-ratio: 4/5)" srcset="assets/tank-square.webp" />
-      <source media="(min-aspect-ratio: 5/8)" srcset="assets/tank-card.webp" />
-      <img id="still" src="assets/tank-tall.webp" alt="" fetchpriority="high" />
+      <source media="(min-aspect-ratio: 1/1)" srcset="assets/tank-wide.webp?v=f3d4b6da" />
+      <source media="(min-aspect-ratio: 4/5)" srcset="assets/tank-square.webp?v=f3d4b6da" />
+      <source media="(min-aspect-ratio: 5/8)" srcset="assets/tank-card.webp?v=f3d4b6da" />
+      <img id="still" src="assets/tank-tall.webp?v=f3d4b6da" alt="" fetchpriority="high" />
     </picture>
+    <canvas id="picture"></canvas>
     <canvas
       id="tank"
       role="img"
@@ -116,28 +129,64 @@
     ></canvas>
     <div id="name" role="status"></div>
 
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
-        }
-      }
-    </script>
-    <!-- Fetched early, so that the browser need not discover them one after the other. -->
-    <link
-      rel="modulepreload"
-      href="https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js"
-    />
-    <link
-      rel="modulepreload"
-      href="https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.core.js"
-    />
-    <link rel="modulepreload" href="src/render/scene.js" />
-    <link rel="modulepreload" href="src/sim/life.js" />
+    <script>
+      // Sets the photograph in motion (src/opening/picture.js). A worker draws it, so that
+      // nothing the page is busy with can hold it up.
+      (() => {
+        const script = new URL('dist/opening.js?v=f3d4b6da', document.baseURI);
+        const startedAt = performance.timeOrigin + performance.now();
+        const screen = () => ({
+          width: document.body.clientWidth,
+          height: document.body.clientHeight,
+          pixelRatio: devicePixelRatio,
+        });
+        const options = () => ({ base: document.baseURI, startedAt, screen: screen() });
+        let canvas = document.getElementById('picture');
+        let picture = null;
 
+        /** Without worker or off-screen WebGL, the page draws it itself. */
+        async function openHere() {
+          const fresh = canvas.cloneNode();
+          canvas.replaceWith(fresh);
+          canvas = fresh;
+          const { openPicture } = await import(script);
+          if (canvas.isConnected) picture = openPicture(canvas, options());
+        }
+
+        try {
+          const offscreen = canvas.transferControlToOffscreen();
+          const worker = new Worker(script, { type: 'module' });
+          worker.postMessage({ canvas: offscreen, ...options() }, [offscreen]);
+          worker.onerror = () => {
+            worker.terminate();
+            openHere().catch(console.warn);
+          };
+          picture = {
+            resize: (next) => worker.postMessage({ screen: next }),
+            stop: () => worker.terminate(),
+          };
+        } catch {
+          openHere().catch(console.warn);
+        }
+
+        const resize = () => picture?.resize(screen());
+        addEventListener('resize', resize);
+
+        window.opening = {
+          /** Seconds since the page opened: the clock of the picture and of the water. */
+          time: () => (performance.timeOrigin + performance.now() - startedAt) / 1000,
+          /** Takes the picture and the photograph away, once the living tank covers them. */
+          close() {
+            removeEventListener('resize', resize);
+            picture?.stop();
+            canvas.remove();
+            document.getElementById('still').parentElement.remove();
+          },
+        };
+      })();
+    </script>
     <script type="module">
-      import('./src/main.js').catch((error) => {
+      import('./dist/reef.js?v=f3d4b6da').catch((error) => {
         console.error(error);
         const trouble = document.createElement('p');
         trouble.id = 'trouble';

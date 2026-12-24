@@ -7,6 +7,8 @@
  * the animal, mirrored on both flanks.
  */
 
+import { normalMap } from '../../util/relief.js';
+
 /** The window of the side view that the canvas covers, in body lengths. */
 export const SIDE_VIEW = Object.freeze({
   sMin: -0.06,
@@ -125,29 +127,13 @@ export function clipped(ctx, trace, draw) {
  * (lighter is higher).
  */
 export function heightToNormalMap(heightCanvas, strength) {
-  const source = heightCanvas.getContext('2d').getImageData(0, 0, width, height).data;
-  const normalCanvas = createCanvas();
-  const ctx = normalCanvas.getContext('2d');
-  const image = ctx.createImageData(width, height);
-  const target = image.data;
-  const heightAt = (x, y) =>
-    source[
-      (Math.min(Math.max(y, 0), height - 1) * width + Math.min(Math.max(x, 0), width - 1)) * 4
-    ];
+  const { data } = heightCanvas.getContext('2d').getImageData(0, 0, width, height);
+  const heights = new Uint8Array(width * height);
+  for (let i = 0; i < heights.length; i++) heights[i] = data[i * 4];
 
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      // The canvas is flipped when it becomes a texture: up on canvas is +v.
-      const nx = ((heightAt(x - 1, y) - heightAt(x + 1, y)) / 255) * strength;
-      const ny = ((heightAt(x, y + 1) - heightAt(x, y - 1)) / 255) * strength;
-      const scale = 1 / Math.hypot(nx, ny, 1);
-      const i = (y * width + x) * 4;
-      target[i] = (nx * scale * 0.5 + 0.5) * 255;
-      target[i + 1] = (ny * scale * 0.5 + 0.5) * 255;
-      target[i + 2] = (scale * 0.5 + 0.5) * 255;
-      target[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-  return normalCanvas;
+  const canvas = createCanvas();
+  canvas
+    .getContext('2d')
+    .putImageData(normalMap(heights, width, height, strength / 255, { flipped: true }), 0, 0);
+  return canvas;
 }

@@ -3,19 +3,16 @@
 
     python3 tools/check.py [--shots]
 
-three.js is served from node_modules instead of the CDN, so the check also
-runs offline. It looks for script errors, taps every animal for its name,
-taps the food jar, and with --shots saves screenshots at phone and desktop
-sizes.
-Start the server first:  python3 -m http.server 8124
+It looks for script errors, sees that the opening picture moves before the
+living tank is there, taps every animal for its name, taps the food jar, and
+with --shots saves screenshots at phone and desktop sizes.
+Build first (npm run build), then start the server:  python3 -m http.server 8124
 """
-import re
 import sys
 
 from playwright.sync_api import sync_playwright
 
 BASE = "http://localhost:8124/"
-THREE = "node_modules/three/"
 # WebGL without a graphics card.
 GL_FLAGS = [
     "--use-gl=angle",
@@ -33,30 +30,30 @@ EXPECTED = {
 problems = []
 
 
-def route(request_route):
-    url = request_route.request.url
-    cdn = re.search(r"npm/three@[\d.]+/(.*)$", url)
-    if cdn:
-        return request_route.fulfill(path=THREE + cdn[1], content_type="text/javascript",
-                                     headers={"access-control-allow-origin": "*"})
-    if "localhost" in url:
-        return request_route.continue_()
-    return request_route.abort()
-
-
 def open_page(browser, width, height, saved=None):
     page = browser.new_page(viewport={"width": width, "height": height}, has_touch=True)
     page.on("pageerror", lambda error: problems.append(f"page error: {error}"))
     page.on("console", lambda m: problems.append(f"console {m.type}: {m.text[:300]}")
-            if m.type == "error" and "ERR_FAILED" not in m.text else None)
-    page.route("**/*", route)
+            if m.type == "error" else None)
     if saved is not None:
         page.add_init_script(f"localStorage.setItem('reef-tank', {saved!r})")
-    page.add_init_script("window.__reef = {}")
     page.goto(BASE + "index.html?debug")
     page.wait_for_function("window.ready", timeout=120000)
-    page.wait_for_timeout(800)
+    page.wait_for_selector("#picture", state="detached")  # the living tank has taken over
     return page
+
+
+def watch_opening(browser):
+    """With the living tank held back, the opening picture alone must be in motion."""
+    page = browser.new_page(viewport={"width": 393, "height": 760})
+    page.route("**/reef.js*", lambda route: route.abort())
+    page.goto(BASE + "index.html", wait_until="commit")
+    page.wait_for_timeout(2500)
+    first = page.screenshot()
+    page.wait_for_timeout(500)
+    if page.screenshot() == first:
+        problems.append("the opening picture stands still")
+    page.close()
 
 
 def tap_animals(page):
@@ -95,6 +92,8 @@ def main():
     shots = "--shots" in sys.argv
     with sync_playwright() as p:
         browser = p.chromium.launch(args=GL_FLAGS)
+
+        watch_opening(browser)
 
         page = open_page(browser, 393, 760)
         visible = page.evaluate("document.body.innerText.trim()")

@@ -10,8 +10,9 @@
 
 import * as THREE from 'three';
 import { ANEMONE_SITE } from '../sim/terrain.js';
-import { TAU, damp } from '../util/math.js';
+import { TAU, damp, smoothstep } from '../util/math.js';
 import { createSceneryRandom } from '../util/random.js';
+import { createSurface, defineSurface, paintEvenly } from './surfaces.js';
 import { submerge } from './water.js';
 
 const DISC_RADIUS = 0.46;
@@ -167,6 +168,16 @@ function createShadowCaster() {
   return dome;
 }
 
+const DISC = defineSurface({
+  glsl: /* glsl */ `
+    // Fine pale lines radiate across the disc from the mouth.
+    float rays = 0.5 + 0.5 * sin(atan(vPatch.y, vPatch.x) * 46.0);
+    diffuseColor.rgb *= 0.85 + 0.3 * valueNoise(vWorld * 30.0);
+    diffuseColor.rgb *= 1.0 + 0.15 * rays * vGlow;
+    glow = 1.0;
+  `,
+});
+
 /** The column and the oral disc with its mouth. */
 function createBody() {
   const profile = [
@@ -182,26 +193,21 @@ function createBody() {
     [0, 0.025],
   ].map(([radius, y]) => new THREE.Vector2(radius, y));
 
-  const material = submerge(
-    new THREE.MeshPhysicalMaterial({ color: COLORS.column, roughness: 0.55, clearcoat: 0.2 }),
-    {
-      key: 'anemone-body',
-      vertexHead: 'varying vec3 vLocal;',
-      vertex: 'vLocal = position;',
-      fragmentHead: 'varying vec3 vLocal;',
-      albedo: /* glsl */ `
-      // Fine pale lines radiate across the disc from the mouth.
-      float around = atan(vLocal.z, vLocal.x);
-      float rays = 0.5 + 0.5 * sin(around * 46.0);
-      float onDisc = smoothstep(-0.02, 0.02, vLocal.y);
-      diffuseColor.rgb *= 0.85 + 0.3 * valueNoise(vWorld * 30.0);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5, rays * onDisc * 0.3);
-    `,
-      emissive: 'totalEmissiveRadiance += diffuseColor.rgb * 0.12 * uLight;',
-    },
-  );
+  const geometry = new THREE.LatheGeometry(profile, 40);
+  paintEvenly(geometry, COLORS.column);
+  // For the shader: where on the disc a point lies, seen from above, and whether it is on it.
+  const { position, uv } = geometry.attributes;
+  const onDisc = new Float32Array(position.count);
+  for (let i = 0; i < position.count; i++) {
+    uv.setXY(i, position.getX(i), position.getZ(i));
+    onDisc[i] = smoothstep(-0.02, 0.02, position.getY(i));
+  }
+  geometry.setAttribute('glow', new THREE.BufferAttribute(onDisc, 1));
 
-  const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 40), material);
+  const body = new THREE.Mesh(
+    geometry,
+    createSurface(DISC, { roughness: 0.5, fluorescence: 0.12 }),
+  );
   body.castShadow = true;
   body.receiveShadow = true;
   return body;

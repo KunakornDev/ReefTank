@@ -41,7 +41,7 @@ import { SHELL_SPOTS } from './places.js';
 import { react } from './reflexes.js';
 import { createFreshState, readSave, writeSave } from './save.js';
 import { createCompany } from './social.js';
-import { createSwimmer, swim } from './swimming.js';
+import { createSwimmer, steady, swim } from './swimming.js';
 import { createWalker, walk } from './walking.js';
 
 /**
@@ -213,6 +213,24 @@ export function createLife(saved) {
       }
       refreshViews(backlog / CLOCK.step);
       anemone.follow(seconds, world.time + backlog);
+    },
+
+    /**
+     * Puts a fish somewhere, as if it had just swum there: while the tank
+     * opens, the fish follow the opening picture.
+     *
+     * @param {string} id
+     * @param {{ x: number, y: number, z: number, vx: number, vy: number, heading: 1 | -1 }} pose
+     *   where it is, its speed, and whether it swims toward +x or -x
+     */
+    place(id, { x, y, z, vx, vy, heading }) {
+      const fish = animals.find((animal) => animal.id === id);
+      fish.position.set(x, y, z);
+      fish.velocity.set(vx, vy, 0);
+      fish.forward.set(heading, 0, 0);
+      steady(fish);
+      rememberPose(fish);
+      refreshView(fish, 1);
     },
 
     /**

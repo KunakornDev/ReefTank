@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { shadowless } from '../shaders.js';
 import { submerge } from '../water.js';
 
 const VERTEX_HEAD = /* glsl */ `
@@ -116,16 +117,18 @@ export function createFishMaterial(skin, anatomy) {
     side: THREE.DoubleSide,
   });
 
-  submerge(material, {
-    key: 'fish',
-    uniforms,
-    vertexHead: VERTEX_HEAD,
-    vertexNormal: VERTEX_NORMAL,
-    vertex: VERTEX,
-    keepInsideTank: true, // a fin against glass or rock folds flat, it does not go through
-    keepOutOfRock: true,
-    fragmentHead: 'varying float vFin;',
-    emissive: EMISSIVE,
-  });
+  shadowless(
+    submerge(material, {
+      key: 'fish',
+      uniforms,
+      vertexHead: VERTEX_HEAD,
+      vertexNormal: VERTEX_NORMAL,
+      vertex: VERTEX,
+      keepInsideTank: true, // a fin against glass or rock folds flat, it does not go through
+      keepOutOfRock: true,
+      fragmentHead: 'varying float vFin;',
+      emissive: EMISSIVE,
+    }),
+  );
   return { material, uniforms };
 }

@@ -6,10 +6,10 @@
 
 import * as THREE from 'three';
 import { TAU } from '../../util/math.js';
+import { TISSUE_GLSL } from '../surfaces.js';
 import { submerge } from '../water.js';
 import { UP, stitchFan, stitchGrid } from './shapes.js';
 import { SWAY_GLSL } from './sway.js';
-import { TISSUE_GLSL } from './tissue.js';
 
 /**
  * Heights of the rings along a tentacle when the caller names none: they

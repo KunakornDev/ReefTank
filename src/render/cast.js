@@ -44,16 +44,18 @@ export function createCast(scene) {
   }
 
   return {
+    /** Builds one animal. Every animal must be built before the first update. */
+    add(animal) {
+      const part = createPart(animal);
+      parts.set(animal.id, part);
+      scene.add(part.object);
+      part.update(animal.view, 0);
+    },
+
+    syncSpareShells,
+
     update(life, dt) {
-      for (const animal of life.animals) {
-        let part = parts.get(animal.id);
-        if (!part) {
-          part = createPart(animal);
-          parts.set(animal.id, part);
-          scene.add(part.object);
-        }
-        part.update(animal.view, dt);
-      }
+      for (const animal of life.animals) parts.get(animal.id).update(animal.view, dt);
       syncSpareShells(life.spareShells);
     },
   };

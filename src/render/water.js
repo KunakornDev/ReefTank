@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { TANK, WATER } from '../config.js';
 import { ROCK_GLSL, rockUniforms } from './rockField.js';
+import './shaders.js';
+import { CAUSTICS_GLSL, CURRENT_GLSL } from './waterMotion.js';
 
 export const waterUniforms = {
   uTime: { value: 0 },
@@ -54,17 +56,7 @@ export const WATER_GLSL = /* glsl */ `
     return max(leave - enter, 0.0);
   }
 
-  // The dancing net of light that a rippled surface casts below it.
-  float caustics(vec2 p, float t) {
-    float sum = 0.0;
-    p *= 1.15;
-    for (int i = 0; i < 3; i++) {
-      p = mat2(0.8, 0.6, -0.6, 0.8) * p * 1.22
-        + vec2(sin(p.y * 1.6 + t), cos(p.x * 1.4 - t * 0.8)) * 0.55;
-      sum += 1.0 - min(abs(sin(p.x * 1.5) + cos(p.y * 1.5)), 1.0);
-    }
-    return pow(sum / 3.0, 2.6) * 4.0;
-  }
+  ${CAUSTICS_GLSL}
 
   // Colour after its trip through water: red fades first, blue haze builds.
   vec3 seenThroughWater(vec3 color, vec3 point) {
@@ -73,14 +65,7 @@ export const WATER_GLSL = /* glsl */ `
       + uScatter * uLight * (1.0 - exp(-path * 0.045));
   }
 
-  // The slow push and pull of the current. Neighbours feel almost the same
-  // value, so soft things sway together instead of each on its own.
-  vec3 current(vec3 p, float t) {
-    float a = sin(t * 0.31 + p.x * 0.9 + p.z * 0.6);
-    float b = sin(t * 0.23 - p.z * 1.1 + p.x * 0.4 + 1.7);
-    float c = sin(t * 0.47 + p.y * 0.8 + p.x * 0.3 + 4.1);
-    return vec3(a + 0.35 * c, 0.25 * b * c, b + 0.35 * a) * uFlow;
-  }
+  ${CURRENT_GLSL}
 `;
 
 /** Fragment-only helpers (they need screen-space derivatives). */
@@ -348,6 +333,10 @@ function createSpecks(count = 70) {
 export function createWater(scene) {
   scene.add(createVolume(), createSurface(), createSpecks());
   return {
+    /** Sets the water's clock: the light and the current follow from it alone. */
+    setTime(seconds) {
+      waterUniforms.uTime.value = seconds;
+    },
     update(dt) {
       waterUniforms.uTime.value += dt;
     },

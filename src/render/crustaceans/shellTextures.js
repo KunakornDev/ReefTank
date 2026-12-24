@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { TAU, lerp, smoothstep } from '../../util/math.js';
 import { createSceneryRandom } from '../../util/random.js';
+import { normalMap } from '../../util/relief.js';
 
 const WIDTH = 512;
 const HEIGHT = 512;
@@ -359,6 +360,11 @@ function reliefHeights(recipe, { upper, lower }, random) {
   for (let x = 0; x < WIDTH; x++) growthLine[x] = random.next() < 0.12 ? random.next() : 0;
 
   const ridge = (phase) => 0.5 + 0.5 * Math.cos(phase * TAU);
+  const bead = new Float32Array(WIDTH); // a cord is broken into the same beads on every turn
+  for (let x = 0; x < WIDTH; x++) {
+    bead[x] = lerp(1, ridge((x / WIDTH) * recipe.beadsPerTurn), recipe.beads);
+  }
+
   for (let y = 0; y < HEIGHT; y++) {
     const v = y / HEIGHT;
     const onBand =
@@ -371,9 +377,7 @@ function reliefHeights(recipe, { upper, lower }, random) {
     const patterned = Math.max(onBand, onBase);
 
     for (let x = 0; x < WIDTH; x++) {
-      const u = x / WIDTH;
-      const bead = lerp(1, ridge(u * recipe.beadsPerTurn), recipe.beads);
-      heights[y * WIDTH + x] = cord * bead - growthLine[x] * recipe.growth * patterned;
+      heights[y * WIDTH + x] = cord * bead[x] - growthLine[x] * recipe.growth * patterned;
     }
   }
   return heights;
@@ -384,24 +388,9 @@ function normalMapFrom(heights, strength) {
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
-  const context = canvas.getContext('2d');
-  const image = context.createImageData(WIDTH, HEIGHT);
-  const at = (x, y) =>
-    heights[Math.min(Math.max(y, 0), HEIGHT - 1) * WIDTH + ((x + WIDTH) % WIDTH)];
-
-  for (let y = 0; y < HEIGHT; y++) {
-    for (let x = 0; x < WIDTH; x++) {
-      const slopeU = (at(x + 1, y) - at(x - 1, y)) * strength;
-      const slopeV = (at(x, y + 1) - at(x, y - 1)) * strength;
-      const length = Math.hypot(slopeU, slopeV, 1);
-      const texel = (y * WIDTH + x) * 4;
-      image.data[texel] = (-slopeU / length) * 127.5 + 127.5;
-      image.data[texel + 1] = (-slopeV / length) * 127.5 + 127.5;
-      image.data[texel + 2] = (1 / length) * 127.5 + 127.5;
-      image.data[texel + 3] = 255;
-    }
-  }
-  context.putImageData(image, 0, 0);
+  canvas
+    .getContext('2d')
+    .putImageData(normalMap(heights, WIDTH, HEIGHT, strength, { wrap: true }), 0, 0);
   return canvas;
 }
 

@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { TAU, smoothstep } from '../../util/math.js';
 import { createSceneryRandom } from '../../util/random.js';
+import { createSurface, defineSurface } from '../surfaces.js';
 import { GOLDEN_ANGLE, MeshData, stitchFan, stitchGrid } from './shapes.js';
 import { createTentacles } from './tentacles.js';
-import { createTissue } from './tissue.js';
 
 const CAP_RADIUS = 0.43;
 const SIDES = 64;
@@ -45,7 +45,8 @@ const CAP_COLOR = 0xb99a6e;
 const POLYP_STALK_COLOR = 0xb89a6a;
 const POLYP_TIP_COLOR = 0xf6f1c8;
 
-const SURFACE = /* glsl */ `
+const LEATHER = defineSurface({
+  glsl: /* glsl */ `
   // vPatch: under the cap and down the stalk, a unit vector that points round
   // the axis; nothing on top. Leather: faint wrinkles down the stalk and out
   // under the cap, and a fine, even grain all over.
@@ -56,7 +57,8 @@ const SURFACE = /* glsl */ `
   float grain = valueNoise(vWorld * 70.0) * resolved(0.012);
   diffuseColor.rgb *= 0.8 + 0.02 * wrinkles + 0.14 * grain + 0.2 * blotches;
   relief = wrinkles * 0.0005 + grain * 0.003;
-`;
+`,
+});
 
 const point = new THREE.Vector3();
 const color = new THREE.Color();
@@ -165,12 +167,7 @@ function createPolyps() {
 export function createToadstool() {
   const body = new THREE.Mesh(
     createBodyGeometry(),
-    createTissue({
-      key: 'toadstool',
-      surface: SURFACE,
-      fluorescence: 0.25,
-      parameters: { roughness: 0.65 },
-    }),
+    createSurface(LEATHER, { fluorescence: 0.25, roughness: 0.65 }),
   );
   body.castShadow = true;
   body.receiveShadow = true;

@@ -8,9 +8,9 @@ import { TAU } from '../../util/math.js';
 import { noise } from '../../util/noise.js';
 import { createSceneryRandom } from '../../util/random.js';
 import { groundHeight } from '../../sim/terrain.js';
+import { createSurface, defineSurface } from '../surfaces.js';
 import { castOntoRock, settleOnGround } from './seat.js';
 import { MeshData, UP, stitchFan, stitchGrid } from './shapes.js';
-import { createTissue } from './tissue.js';
 
 const MAT_RADIUS = 0.27;
 /** Two full-grown polyps stand at least this far apart: discs almost touching, fringes meshed. */
@@ -27,7 +27,9 @@ const FRINGE_TENTACLES = 12;
 /** The second uv value tells the shader which part of a polyp a vertex belongs to. */
 const PART = { column: 0, disc: 1, fringe: 2 };
 
-const SURFACE = /* glsl */ `
+const POLYPS = defineSurface({
+  instanced: true,
+  glsl: /* glsl */ `
   // vPatch.x: distance from the mouth, 1 at the edge of the disc; vPatch.y: which part.
   vec3 body = diffuseColor.rgb;
   float toEdge = vPatch.x;
@@ -51,7 +53,8 @@ const SURFACE = /* glsl */ `
     diffuseColor.rgb = skirt * (0.65 + 0.5 * smoothstep(0.9, 1.45, toEdge));
     glow = 0.3;
   }
-`;
+`,
+});
 
 const point = new THREE.Vector3();
 const normal = new THREE.Vector3();
@@ -174,12 +177,7 @@ export function createPolypMats(mats) {
     for (const polyp of laidOut.polyps) polyps.push({ ...polyp, color: mat.color });
   }
 
-  const material = createTissue({
-    key: 'polyps',
-    surface: SURFACE,
-    fluorescence: 0.32,
-    parameters: { side: THREE.DoubleSide, roughness: 0.6 },
-  });
+  const material = createSurface(POLYPS, { fluorescence: 0.32, roughness: 0.6 });
   const object = new THREE.InstancedMesh(createPolypGeometry(), material, polyps.length);
   const matrix = new THREE.Matrix4();
   const orientation = new THREE.Quaternion();

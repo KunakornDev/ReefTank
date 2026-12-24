@@ -32,6 +32,7 @@ at any frame rate.
   step(dt),       // advance; refreshes every animal's view
   feed({ x, z, delay }),  // drop a meal; false if plenty of food is still in the water
   elapse(hours),  // catch up after the page was closed
+  place(id, pose),  // put a fish somewhere: only while the tank opens
   drainEvents(),  // [{ type: 'meal' }]: the automatic feeder turned
   save(),         // plain JSON
 }
@@ -108,12 +109,44 @@ that would end up inside the stone are laid along its surface.
 Nothing is allocated per frame in the hot paths, and no geometry is rebuilt
 once the tank is open.
 
+## Few shaders, light ones
+
+Every shader is compiled on the viewer's device before the tank can open, and
+that, not the download, is what an opening waits for. So:
+
+- **Things share shaders.** Rock, sand and every coral that holds still are
+  surfaces of one shader (`render/surfaces.js`); the things in the room have
+  two finishes (`render/finishes.js`). A new coral should be a new surface, not
+  a new material.
+- **Textures are dear.** On a phone or laptop each texture that a shader reads
+  adds about as much compile time as all of its arithmetic. `render/shaders.js`
+  takes out two that three.js adds to every material: a lookup table, replaced
+  by a formula, and the shadow map, for things on which no shadow shows.
+
 ## Opening
 
-The page opens with a photograph of the tank (`assets/`), taken from the same
-view for four shapes of screen, and the living tank fades in over it once it
-has drawn its first frame. After a change to how the tank looks, take the
-photographs again with `python3 tools/still.py`.
+Three layers, each taking over from the one before without a seam:
+
+1. **A photograph** of the tank (`assets/tank-*.webp`), one for each of four
+   shapes of screen. It is there as soon as the page is.
+2. **The same photograph, alive** (`opening/picture.js`). A second small image
+   (`maps-*.webp`) says how far away each point is, how much of its light comes
+   from the lamp and how soft it is; with that a single shader makes the light
+   ripple over it and the soft things lean, by the same formulas and the same
+   clock as in the living tank. The fish swim in as cut-outs (`fish.webp`). A
+   worker draws it, so it keeps moving while the page is busy.
+3. **The living tank.** `createScene()` builds it piece by piece, has the
+   shaders of each piece compiled while it builds the next, and draws every
+   piece once, very small, so that no first use of a shader holds up a frame.
+   While it fades in, the fish follow the picture (`opening/swimmers.js`); then
+   the simulation takes over from wherever they are.
+
+All three are framed by `framing.js`. After a change to how the tank looks,
+take the pictures again:
+
+```sh
+npm run build && python3 tools/still.py && npm run build
+```
 
 ## Looking at one part
 
