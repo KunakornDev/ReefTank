@@ -37,12 +37,17 @@ const nextFrame = () =>
     setTimeout(resolve, 100);
   });
 
-/** Resolves when the graphics card has done all that was asked of it. */
+const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+/**
+ * Resolves when the graphics card has done all that was asked of it. To ask
+ * whether it has is a little work for it too, so it is not asked all the time.
+ */
 async function settled(gl) {
   const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   gl.flush();
   const start = performance.now();
-  do await breathe();
+  do await pause(1);
   while (
     gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED &&
     performance.now() - start < PATIENCE
