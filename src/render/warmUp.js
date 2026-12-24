@@ -2,19 +2,22 @@
  * Warming up: everything the graphics card must do once before the tank can be
  * drawn at full speed, done while nobody can see it.
  *
- * The card's process draws the opening picture as well, and whatever it does
- * here it does instead of that. A shader that is drawn with for the first time
- * stops it for a few hundredths of a second. One such stop goes unnoticed in
- * slow-moving water, several in a row do not. So the tank is drawn one new
- * shader at a time, very small, and after each the picture gets time to go on.
+ * The opening picture is drawn meanwhile, by the same card and the same few
+ * processor cores, and whatever is done here is taken from it. So the shaders
+ * are compiled a few at a time, not all at once. And as a new shader stops the
+ * card for a few hundredths of a second when it is first drawn with, whatever
+ * its size, the tank is drawn one new shader at a time, very small, and the
+ * picture gets time to go on after each.
  */
 
+/** Pieces of the tank whose shaders are compiled at the same time. */
+const AT_ONCE = 3;
 /** Frames that are left to the opening picture after each new shader. */
-const FRAMES_BETWEEN = 2;
+const FRAMES_BETWEEN = 4;
 /** The card is not waited for any longer than this, in milliseconds. */
 const PATIENCE = 1500;
 /** Whole frames drawn to see how long the card takes for one. */
-const TRIAL_FRAMES = 5;
+const TRIAL_FRAMES = 6;
 
 const channel = new MessageChannel();
 const waiting = [];
@@ -47,6 +50,28 @@ async function settled(gl) {
   gl.deleteSync(fence);
 }
 
+/** Runs jobs that return a promise, `limit` of them at a time. */
+function createQueue(limit) {
+  const jobs = [];
+  let running = 0;
+  const next = () => {
+    while (running < limit && jobs.length > 0) {
+      running++;
+      const { job, resolve } = jobs.shift();
+      job().then(() => {
+        running--;
+        resolve();
+        next();
+      });
+    }
+  };
+  return (job) =>
+    new Promise((resolve) => {
+      jobs.push({ job, resolve });
+      next();
+    });
+}
+
 /** Drawn, and not drawn, by a camera that sees layer 0. */
 const SHOWN = 0;
 const HIDDEN = 1;
@@ -55,32 +80,30 @@ const isDrawn = (object) => object.isMesh || object.isPoints;
 
 export function createWarmUp(renderer, scene, rig) {
   const gl = renderer.getContext();
-  const things = []; // { object, compiled }: everything that is drawn, in the order it was built
-  const drawn = new Set(); // the shaders that have been used
+  const compile = createQueue(AT_ONCE);
+  const things = []; // everything that is drawn
+  const used = new Set(); // the shaders that have been drawn with
+  let drawing = Promise.resolve(); // ends when all that was added has been drawn once
 
   /** True if `object` shows a shader that nothing before it has used. */
   function isNew({ material }) {
-    const known = drawn.size;
+    const known = used.size;
     for (const each of [material].flat()) {
-      drawn.add(renderer.properties.get(each).currentProgram);
+      used.add(renderer.properties.get(each).currentProgram);
     }
-    return drawn.size > known;
+    return used.size > known;
   }
 
-  /** Draws every thing once, a few pixels small. */
-  async function drawEach() {
-    for (const { object } of things) object.layers.set(HIDDEN);
+  /** Draws one thing for the first time, a few pixels small. */
+  async function drawFirst(object) {
+    object.layers.set(SHOWN);
     renderer.setViewport(0, 0, 4, 4);
-    for (const { object, compiled } of things) {
-      await compiled;
-      object.layers.set(SHOWN);
-      renderer.render(scene, rig.camera);
-      object.layers.set(HIDDEN);
-      if (!isNew(object)) continue;
-      await settled(gl);
-      for (let i = 0; i < FRAMES_BETWEEN; i++) await nextFrame();
-    }
-    for (const { object } of things) object.layers.set(SHOWN);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, rig.camera);
+    object.layers.set(HIDDEN);
+    if (!isNew(object)) return;
+    await settled(gl);
+    for (let i = 0; i < FRAMES_BETWEEN; i++) await nextFrame();
   }
 
   /** The time the card takes for a whole frame, in milliseconds: the best of a few. */
@@ -90,6 +113,7 @@ export function createWarmUp(renderer, scene, rig) {
       await nextFrame();
       await settled(gl);
       const start = performance.now();
+      renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, rig.camera);
       await settled(gl);
       // The first one still brings in what the small pictures did not need.
@@ -98,22 +122,29 @@ export function createWarmUp(renderer, scene, rig) {
     return best;
   }
 
+  rig.camera.updateMatrixWorld();
+
   return {
-    /**
-     * Takes on a finished piece of the tank. Its shaders are compiled in the
-     * background, by the graphics driver, while the next piece is being built.
-     */
+    /** Takes on a finished piece of the tank: compiles its shaders, then draws it once. */
     add(piece) {
-      const compiled = renderer.compileAsync(piece, rig.camera, scene);
+      const compiled = compile(() => renderer.compileAsync(piece, rig.camera, scene));
       piece.traverse((object) => {
-        if (isDrawn(object)) things.push({ object, compiled });
+        if (!isDrawn(object)) return;
+        object.layers.set(HIDDEN);
+        things.push(object);
+        drawing = drawing.then(() => compiled).then(() => drawFirst(object));
       });
     },
 
-    /** Resolves when the tank can be drawn without a hitch, at a size the card can keep up with. */
-    async run() {
-      rig.camera.updateMatrixWorld();
-      await drawEach();
+    /**
+     * Resolves when the tank can be drawn without a hitch, at a size that the
+     * card can keep up with. `whenShown` runs once everything is back in view.
+     */
+    async finish(whenShown) {
+      await drawing;
+      for (const object of things) object.layers.set(SHOWN);
+      whenShown();
+      await settled(gl);
       rig.fillCanvas();
       rig.fitTo(await timeFrame());
     },

@@ -1,6 +1,6 @@
 /**
- * The materials of the dry things in the room. There are two finishes, each a
- * single shader, so what differs from thing to thing is kept to numbers and
+ * The materials of the dry things in the room. There are three, each a single
+ * shader, so what differs from thing to thing is kept to numbers and
  * pictures.
  *
  * Shiny things mirror the room: walls, a window to the viewer's left, a
@@ -49,27 +49,12 @@ const ROOM_LIGHT = /* glsl */ `
   }
 `;
 
-/**
- * Glass stays almost invisible face-on yet keeps its reflections: the mirror
- * image of the room is added on top of the see-through pane instead of fading
- * with it.
- */
-const GLASS = /* glsl */ `
-  if (uGlass) {
-    float seen = clamp(diffuseColor.a + dot(totalSpecular, vec3(0.3, 0.5, 0.2)), 0.0, 1.0);
-    outgoingLight = (totalDiffuse * diffuseColor.a + totalSpecular) / max(seen, 1e-3);
-    diffuseColor.a = seen;
-  }
-`;
-
-function inTheRoom(material, { reflection, glass = false }) {
+function inTheRoom(material, reflection) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uReflection = { value: reflection };
-    shader.uniforms.uGlass = { value: glass };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform bool uGlass;\n${ROOM_GLSL}`)
-      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${ROOM_LIGHT}`)
-      .replace('#include <opaque_fragment>', `${GLASS}\n#include <opaque_fragment>`);
+      .replace('#include <common>', `#include <common>\n${ROOM_GLSL}`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${ROOM_LIGHT}`);
   };
   material.customProgramCacheKey = () => 'room';
   // Solid things are blended too, at full strength: solid and clear then share one shader.
@@ -78,39 +63,72 @@ function inTheRoom(material, { reflection, glass = false }) {
 }
 
 /**
- * Plastic, metal, foam, glass: one plain colour. `reflection` is how much of
- * the room it mirrors; less than full `opacity` makes it see-through.
+ * Plastic, metal, foam: one plain colour. `reflection` is how much of the room
+ * it mirrors; less than full `opacity` makes it see-through.
  */
-export function plain({
-  color,
-  roughness,
-  metalness = 0,
-  reflection = 0,
-  opacity = 1,
-  glass = false,
-}) {
+export function plain({ color, roughness, metalness = 0, reflection = 0, opacity = 1 }) {
   const material = new THREE.MeshStandardMaterial({
     color,
     roughness,
     metalness,
     opacity,
     transparent: opacity < 1,
-    depthWrite: !glass,
   });
-  return shadowless(inTheRoom(material, { reflection, glass }));
+  return shadowless(inTheRoom(material, reflection));
+}
+
+/**
+ * Clear glass. It stays almost invisible face-on yet keeps its reflections:
+ * the mirror image of the room is added on top of the pane instead of fading
+ * with it. The panes cover most of the picture several times over, so this
+ * does no more than that.
+ */
+export function glass() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uReflection: { value: 1.15 } },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormalInRoom;
+      varying vec3 vToEye;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vNormalInRoom = normal; // the panes stand square to the room
+        vToEye = cameraPosition - world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vNormalInRoom;
+      varying vec3 vToEye;
+      ${ROOM_GLSL}
+
+      void main() {
+        vec3 toEye = normalize(vToEye);
+        float facing = clamp(dot(vNormalInRoom, toEye), 0.0, 1.0);
+        float mirrors = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
+        vec3 mirrored = roomLight(reflect(-toEye, vNormalInRoom), 0.05) * mirrors * uReflection;
+
+        const vec3 TINT = vec3(0.32, 0.4, 0.37);
+        const float BODY = 0.05;
+        float seen = clamp(BODY + dot(mirrored, vec3(0.3, 0.5, 0.2)), 0.0, 1.0);
+        gl_FragColor = vec4((TINT * BODY + mirrored) / seen, seen);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
 }
 
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 white.needsUpdate = true;
 
 /** Things that stand in the light of the lamp: they may be printed or grained, and take shadows. */
-export function printed({ color = 0xffffff, picture = white, relief = 0, roughness, reflection }) {
+export function printed({ color = 0xffffff, picture = white, roughness, reflection }) {
   const material = new THREE.MeshStandardMaterial({
     color,
     map: picture,
-    bumpMap: picture,
-    bumpScale: relief,
     roughness,
   });
-  return inTheRoom(material, { reflection });
+  return inTheRoom(material, reflection);
 }

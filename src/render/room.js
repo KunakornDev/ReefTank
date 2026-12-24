@@ -8,7 +8,7 @@ import { TANK } from '../config.js';
 import { FOOD_DROPS } from '../sim/layout.js';
 import { TAU, easeInOut } from '../util/math.js';
 import { createSceneryRandom } from '../util/random.js';
-import { plain, printed } from './finishes.js';
+import { glass, plain, printed } from './finishes.js';
 import { waterUniforms } from './water.js';
 
 const { halfWidth, halfDepth, height, waterLevel, glassThickness } = TANK;
@@ -106,7 +106,7 @@ function woodTexture() {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 4;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   return texture;
 }
@@ -118,7 +118,7 @@ function createTable() {
   edgeGrain.repeat.set(1, 0.12);
 
   const finish = { roughness: 0.42, reflection: 0.55 };
-  const top = printed({ picture: grain, relief: 0.5, ...finish });
+  const top = printed({ picture: grain, ...finish });
   const edge = printed({ picture: edgeGrain, ...finish });
 
   const slab = box(12.5, 0.42, 7.6, [edge, edge, top, top, edge, edge]);
@@ -197,13 +197,7 @@ function createBackFilm() {
 
 function createTank() {
   const tank = new THREE.Group();
-  const glass = plain({
-    color: 0xdcf2ec,
-    roughness: 0.03,
-    reflection: 1.15,
-    opacity: 0.05,
-    glass: true,
-  });
+  const clear = glass();
   const outerWidth = (halfWidth + glassThickness) * 2;
 
   const panes = [
@@ -213,7 +207,7 @@ function createTank() {
     [glassThickness, halfDepth * 2, -(halfWidth + glassThickness / 2), 0],
   ];
   for (const [width, depth, x, z] of panes) {
-    const pane = box(width, height, depth, glass);
+    const pane = box(width, height, depth, clear);
     pane.position.set(x, height / 2, z);
     pane.renderOrder = 6;
     tank.add(pane);

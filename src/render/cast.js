@@ -30,7 +30,9 @@ export function createCast(scene) {
   const parts = new Map(); // animal id -> part
   const spares = []; // slot -> { shell, object }
 
+  /** Returns true if a shell was put where another one lay. */
   function syncSpareShells(spareShells) {
+    let isChanged = false;
     spareShells.forEach((spare, slot) => {
       const shown = spares[slot];
       if (shown?.shell === spare.shell) return;
@@ -40,7 +42,9 @@ export function createCast(scene) {
       object.rotation.y = slot * 2.1;
       scene.add(object);
       spares[slot] = { shell: spare.shell, object };
+      isChanged = true;
     });
+    return isChanged;
   }
 
   return {
@@ -54,9 +58,15 @@ export function createCast(scene) {
 
     syncSpareShells,
 
+    /** The animals, as things in the scene. */
+    get objects() {
+      return [...parts.values()].map((part) => part.object);
+    },
+
+    /** Poses every animal. Returns true if an empty shell was swapped as well. */
     update(life, dt) {
       for (const animal of life.animals) parts.get(animal.id).update(animal.view, dt);
-      syncSpareShells(life.spareShells);
+      return syncSpareShells(life.spareShells);
     },
   };
 }

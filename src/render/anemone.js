@@ -33,7 +33,7 @@ const COLORS = {
  * crowd toward the tip, where the bulb needs them. The shader shapes it.
  */
 function createTentacleGeometry() {
-  const geometry = new THREE.CylinderGeometry(1, 1, 1, 9, 16, true);
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, 8, 13, true);
   geometry.translate(0, 0.5, 0);
   const points = geometry.attributes.position;
   for (let i = 0; i < points.count; i++) {

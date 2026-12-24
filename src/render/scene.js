@@ -18,6 +18,7 @@ import { createPicker } from './picking.js';
 import { createRockwork } from './rockwork.js';
 import { createRoom } from './room.js';
 import { breathe, createWarmUp } from './warmUp.js';
+import { createShadows } from './shadows.js';
 import { createWater } from './water.js';
 
 /** Where the food jar stands on the table, to the right of the tank. */
@@ -43,7 +44,8 @@ export async function createScene(canvas, getLife, on) {
 
   const scene = new THREE.Scene();
   const rig = createCameraRig(canvas, renderer);
-  createLighting(scene);
+  const { lamp } = createLighting(scene);
+  const shadows = createShadows(renderer, scene, lamp);
 
   const warmUp = createWarmUp(renderer, scene, rig);
 
@@ -106,8 +108,9 @@ export async function createScene(canvas, getLife, on) {
   const anchor = new THREE.Vector3();
   let frames = 0;
 
-  await warmUp.run();
-  renderer.shadowMap.autoUpdate = false; // from here on `frame` says when
+  renderer.shadowMap.autoUpdate = false; // `frame` says when
+  const keepShadows = () => shadows.keep([...cast.objects, bottle.object], rig.camera);
+  await warmUp.finish(keepShadows);
 
   return {
     /** Internals, for tests and tinkering only. */
@@ -116,17 +119,20 @@ export async function createScene(canvas, getLife, on) {
     /** Sets the water's clock, in seconds. */
     setTime: water.setTime,
 
-    /** Draws one frame, `dt` seconds after the last. */
-    frame(dt) {
+    /**
+     * Draws one frame. The tank moves on by `dt` seconds; the last frame was
+     * `passed` seconds ago.
+     */
+    frame(dt, passed = dt) {
       const life = getLife();
       water.update(dt);
       room.update(dt);
       bottle.update(dt);
-      cast.update(life, dt);
+      if (cast.update(life, dt)) keepShadows();
       anemone.update(dt, life);
       flakes.update(life.foods, flakeSource);
       rig.update(dt);
-      rig.watchFrameTime(dt);
+      rig.watchFrameTime(passed);
       // Nothing here moves so fast that its shadow must be drawn afresh in every frame.
       renderer.shadowMap.needsUpdate = frames++ % 2 === 0;
       renderer.render(scene, rig.camera);

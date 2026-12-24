@@ -16,6 +16,8 @@ const NAME_SECONDS = 4.5;
 const NEWER_BY = 60000;
 /** The living tank fades in over the opening picture; index.html says how fast. */
 const FADE_SECONDS = 0.6;
+/** When a frame comes later than this, in seconds, the tank waits for it instead of leaping on. */
+const LONGEST_STEP = 0.05;
 
 const storage = createStorage();
 const hoursSince = (time) => (Date.now() - time) / 3600000;
@@ -101,7 +103,8 @@ let sinceSave = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const seconds = Math.min((now - previous) / 1000, 0.1);
+  const passed = (now - previous) / 1000;
+  const seconds = Math.min(passed, LONGEST_STEP);
   previous = now;
   if (document.hidden) return;
 
@@ -110,7 +113,7 @@ function frame(now) {
   for (const event of life.drainEvents()) {
     if (event.type === 'meal') scene.feederTurns();
   }
-  scene.frame(seconds);
+  scene.frame(seconds, passed);
   placeNameTag(now);
 
   document.body.classList.add('live'); // the first time, this starts the fade

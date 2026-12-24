@@ -11,7 +11,7 @@ import { frameTank } from '../framing.js';
 const FLY_SECONDS = 1.4;
 const MAX_PIXEL_RATIO = 2;
 /** The graphics card should have finished a frame in this many milliseconds, to keep up with the screen. */
-const FRAME_BUDGET = 11;
+const FRAME_BUDGET = 13;
 /** Frames slower than this, in seconds and on average, mean that it does not keep up after all. */
 const SLOW_FRAME = 0.03;
 /** A frame longer than this says nothing about the card: the page was away or busy. */
