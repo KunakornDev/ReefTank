@@ -6,6 +6,7 @@
 import { Vector3 } from 'three';
 import { TANK, WATER } from '../config.js';
 import { clamp, TAU } from '../util/math.js';
+import { mouthOf } from './animals.js';
 import { CORAL_HEADS, ovalDistance } from './places.js';
 import { groundHeight } from './terrain.js';
 
@@ -36,8 +37,6 @@ const TUMBLE_RATE = 1.3;
 /** A settled flake lies this far above the ground, and takes this long to come to rest flat. */
 const LYING_HEIGHT = 0.02;
 const LIE_DOWN_TIME = 0.6;
-/** A carried flake sits this many body lengths ahead of the fish, at its mouth. */
-const MOUTH = 0.55;
 
 const LIMIT_X = TANK.halfWidth - GLASS_MARGIN;
 const LIMIT_Z = TANK.halfDepth - GLASS_MARGIN;
@@ -119,8 +118,7 @@ function catchOnCoral(flake) {
 }
 
 function rideAlong(flake) {
-  const { carrier } = flake;
-  flake.spot.copy(carrier.position).addScaledVector(carrier.forward, carrier.length * MOUTH);
+  mouthOf(flake.carrier, flake.spot);
 }
 
 /**

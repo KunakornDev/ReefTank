@@ -141,6 +141,14 @@ export const CAST = Object.freeze([
   ),
 ]);
 
+/** The mouth of a fish is this many body lengths ahead of its middle, at the tip of its snout. */
+export const MOUTH = 0.41;
+
+/** Where the mouth of a fish is, into `out`. */
+export function mouthOf({ position, forward, length }, out) {
+  return out.copy(position).addScaledVector(forward, length * MOUTH);
+}
+
 /** Seconds for the look of alarm to fade after a fright. */
 const ALARM_FADE = 4;
 

@@ -363,6 +363,12 @@ function beat(body, random, hurry, dt) {
   body.power = lerp(body.power, body.pushing ? 1 : hurry, damp(EFFORT_RATE[phase], dt));
 }
 
+/** How far a fish tips its nose up or down to look along a direction. */
+export function gazePitch({ x, y, z }) {
+  const rise = Math.atan2(y, Math.hypot(x, z)) * GAZE_PITCH.follow;
+  return clamp(rise, -GAZE_PITCH.limit, GAZE_PITCH.limit);
+}
+
 /** Swings the heading toward the course (or the gaze) with an eased, limited turn. */
 function turn(animal, gazing, hurry, dt) {
   const { motion: body, intent, length } = animal;
@@ -375,9 +381,8 @@ function turn(animal, gazing, hurry, dt) {
   let keenness = 1;
   if (gazing) {
     const { gaze } = intent;
-    const rise = Math.atan2(gaze.y, Math.hypot(gaze.x, gaze.z)) * GAZE_PITCH.follow;
     wishYaw = Math.atan2(gaze.x, gaze.z);
-    wishPitch = poise + clamp(rise, -GAZE_PITCH.limit, GAZE_PITCH.limit);
+    wishPitch = poise + gazePitch(gaze);
   } else {
     // A fish that barely moves keeps its heading instead of chasing every little drift,
     // but one with somewhere to go turns to face the way before it sets off.

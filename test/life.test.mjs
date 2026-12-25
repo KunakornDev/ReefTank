@@ -542,6 +542,27 @@ test('flakes come to rest on something: rock, sand or a coral', () => {
   }
 });
 
+test('a fish takes its food with its mouth', () => {
+  const life = createLife();
+  let bites = 0;
+  let clumsy = 0;
+  for (let step = 0; step * STEP < SECONDS_PER_DAY; step++) {
+    if (step % 3600 === 0) life.feed({ ...FOOD_DROPS.bottle, delay: 0 });
+    const chewing = life.animals.map((animal) => animal.chewing);
+    const flakes = life.foods.map((flake) => ({ flake, spot: flake.spot.clone() }));
+    life.step(STEP + 1e-9);
+    life.animals.forEach((animal, index) => {
+      if (isWalker(animal) || animal.chewing <= chewing[index]) return;
+      const mouth = animal.position.clone().addScaledVector(animal.forward, animal.length * 0.4);
+      const taken = flakes.filter(({ flake }) => flake.eaten);
+      bites++;
+      if (Math.min(...taken.map(({ spot }) => spot.distanceTo(mouth))) > 0.25) clumsy++;
+    });
+  }
+  assert.ok(bites > 50, `${bites} bites`);
+  assert.ok(clumsy < bites * 0.15, `${clumsy} of ${bites} flakes vanished far from the mouth`);
+});
+
 test('a tank that was out of sight for hours has no old flakes in it', () => {
   const life = createLife();
   life.feed({ ...FOOD_DROPS.bottle, delay: 0 });

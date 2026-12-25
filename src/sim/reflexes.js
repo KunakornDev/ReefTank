@@ -11,10 +11,12 @@ import { Vector3 } from 'three';
 import { CLOCK } from '../config.js';
 import { clamp } from '../util/math.js';
 import { feedAnemone, isAnemoneHungry } from './anemone.js';
-import { dropGoal, isNear } from './goals.js';
+import { MOUTH, mouthOf } from './animals.js';
+import { dropGoal, isNear, lookAt } from './goals.js';
 import { growConfidence, growTrait, nourish, rememberScare, soothe, warm } from './memory.js';
 import { ANEMONE_CROWN, isByAnemone } from './places.js';
 import { KEEPER_HOURS_REMEMBERED } from './save.js';
+import { gazePitch } from './swimming.js';
 
 /** A fright: how long the animal hides, how long its first rush lasts and what it costs. */
 const HIDING_TIME = Object.freeze({ min: 2.2, max: 4.5 });
@@ -37,8 +39,13 @@ const APPETITE_UNTIL = 96;
 /** What one flake is worth, and how the animal hurries for it. */
 const BITE = Object.freeze({ fullness: 3.5, calm: 1, chewTime: 0.6 });
 const FOOD_PACE = Object.freeze({ swimmer: 1.9, walker: 1.5 });
-/** How close the mouth must come: swimmers in tank units plus body lengths, walkers on the ground. */
-const SWIMMER_REACH = Object.freeze({ fixed: 0.1, lengths: 0.45 });
+/**
+ * How close the mouth of a swimmer must come to suck a flake in. If it cannot
+ * get there for `awkwardAfter` seconds, because the flake lies in a corner,
+ * then it is enough for the fish to be near: tank units plus body lengths.
+ */
+const SWIMMER_REACH = Object.freeze({ mouth: 0.09, awkwardAfter: 2.5, fixed: 0.1, lengths: 0.45 });
+/** How close a walker must come, across the ground and up. */
 const WALKER_REACH = Object.freeze({ across: 0.14, up: 0.3 });
 /**
  * Seconds before an animal gives up on a flake it cannot get: a walker that
@@ -56,7 +63,11 @@ const FEEDER_HOUR_MARGIN = 1;
 const SHARES_ABOVE = 78;
 const DELIVERY = Object.freeze({ height: 0.25, reach: 0.3 });
 
+/** Food less than this to one side is right above or below: the fish keeps its heading. */
+const OVERHEAD = 0.08;
+
 const toTarget = new Vector3();
+const mouth = new Vector3();
 
 /** True while the animal would still eat. */
 export function hasAppetite(animal) {
@@ -180,7 +191,10 @@ function nearestFlake(animal, world) {
 function canBite(animal, flake) {
   const { position, length } = animal;
   if (animal.kind.swims) {
-    return flake.spot.distanceTo(position) < SWIMMER_REACH.fixed + length * SWIMMER_REACH.lengths;
+    if (flake.spot.distanceTo(mouthOf(animal, mouth)) < SWIMMER_REACH.mouth) return true;
+    const isAwkward = animal.quarry === flake && animal.quarryFor > SWIMMER_REACH.awkwardAfter;
+    const near = SWIMMER_REACH.fixed + length * SWIMMER_REACH.lengths;
+    return isAwkward && flake.spot.distanceTo(position) < near;
   }
   const across = Math.hypot(flake.spot.x - position.x, flake.spot.z - position.z);
   return across < WALKER_REACH.across && flake.spot.y - position.y < WALKER_REACH.up;
@@ -252,6 +266,20 @@ function bite(animal, flake, world) {
   rememberMeal(animal, flake, world);
 }
 
+/** Aims a fish so that not its middle but its mouth comes to a point, and has it look there. */
+function mouthTo(animal, spot) {
+  const { intent, position, forward } = animal;
+  lookAt(animal, spot);
+  const { gaze, aim } = intent;
+  const across = Math.hypot(gaze.x, gaze.z);
+  if (across > OVERHEAD) toTarget.set(gaze.x / across, 0, gaze.z / across);
+  else toTarget.set(forward.x, 0, forward.z).normalize();
+
+  const tip = gazePitch(gaze);
+  toTarget.multiplyScalar(Math.cos(tip)).setY(Math.sin(tip));
+  aim.copy(spot).addScaledVector(toTarget, -animal.length * MOUTH);
+}
+
 /** Food beats almost everything: go for the nearest flake this animal dares to take. */
 function eat(animal, world, dt) {
   if (!hasAppetite(animal)) return false;
@@ -261,7 +289,8 @@ function eat(animal, world, dt) {
   const { intent, kind } = animal;
   animal.activity = 'food';
   intent.feeding = true;
-  intent.aim.copy(flake.spot);
+  if (kind.swims) mouthTo(animal, flake.spot);
+  else intent.aim.copy(flake.spot);
   intent.pace = kind.swims ? FOOD_PACE.swimmer : FOOD_PACE.walker;
   intent.picking = !kind.swims;
   intent.outing = kind.hosted && !isByAnemone(flake.spot);
