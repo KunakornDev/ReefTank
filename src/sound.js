@@ -12,7 +12,7 @@
  */
 const LOOP = Object.freeze({ start: 0.5, seconds: 48 });
 /** Quiet enough to stay behind everything else. */
-const LEVEL = 0.8;
+const LEVEL = 0.6;
 const FADE_IN = 2.5;
 /** What a browser accepts as a touch, on a phone or with a mouse and keyboard. */
 const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'];

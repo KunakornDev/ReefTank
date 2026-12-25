@@ -26,7 +26,7 @@ class Ring:
         f0 = 3.0 / r
         d = 0.13 / r + 0.0072 * r ** -1.5
         m = int(SR * min(7.0 / d, 0.4)); t = np.arange(m) / SR
-        attack = 1 - np.exp(-t / min(0.0012, 0.35 / f0))
+        attack = 1 - np.exp(-t / (1.1 / f0))  # rounded: water that slides, not drips
         y = amp * attack * np.exp(-d * t) * np.sin(2 * np.pi * (f0 * t + 0.5 * f0 * rise * d * t * t))
         start = int(at * SR)
         for ch, side in ((0, -1), (1, 1)):
@@ -83,7 +83,7 @@ def sizes(rng, n, lo, hi, power):
 def stream(w, rate, lo, hi, power, amp, wander, width):
     at = w.times(rate, wander)
     for t, r in zip(at, sizes(w.rng, at.size, lo, hi, power)):
-        a = amp * (r / 0.003) ** 1.1 * w.rng.uniform() ** 2.2
+        a = amp * (r / 0.003) ** 1.1 * w.rng.uniform(0.15, 1) ** 1.5
         rise = w.rng.uniform(0, 0.12) if w.rng.uniform() < 0.6 else w.rng.uniform(0.1, 0.3)
         w.bubble(t, r, a, np.clip(w.rng.normal(0, width), -0.9, 0.9), rise)
 
@@ -105,14 +105,15 @@ def hum(w, level, tones):
 def filter_tank(seconds):
     """The outflow of the filter running into the tank, with a soft pump behind it."""
     w = Ring(seconds, 11)
-    flow = w.slow(1.2, 0.12)
-    stream(w, 520, 0.0006, 0.0034, 1.5, 0.115, flow, 0.38)
-    stream(w, 34, 0.0028, 0.0058, 1.5, 0.062, flow, 0.3)
-    gurgles(w, 0.7, 0.005, 0.0092, 0.085, 0.25)
-    w.noise(band(420, 2600, 2, 1.3), 0.0155, flow)
-    w.room(0.35, 0.3)
-    w.through(lambda f: 1 / np.sqrt(1 + (f / 6000) ** 3))
-    hum(w, 0.0022, [(100, 1), (200, 0.35), (50, 0.4)])
+    flow = w.slow(0.5, 0.07)
+    # So many small bubbles that they run together into one stream, and hardly any big ones.
+    stream(w, 1100, 0.0009, 0.0036, 1.4, 0.064, flow, 0.42)
+    stream(w, 60, 0.003, 0.0052, 1.5, 0.036, flow, 0.35)
+    gurgles(w, 0.45, 0.0055, 0.009, 0.06, 0.25)
+    w.noise(band(260, 1300, 1.6, 1.3), 0.02, flow)
+    w.room(0.6, 0.45)
+    w.through(lambda f: 1 / np.sqrt(1 + (f / 2300) ** 4))
+    hum(w, 0.0016, [(100, 1), (200, 0.3)])
     return w.out
 
 def main():
