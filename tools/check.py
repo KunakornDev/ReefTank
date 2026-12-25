@@ -4,7 +4,7 @@
     python3 tools/check.py [--shots]
 
 It looks for script errors, sees that the opening picture moves before the
-living tank is there, taps every animal for its name, taps the food jar, and
+living tank is there, taps every animal for its name, taps the food jar, listens for the water, and
 with --shots saves screenshots at phone and desktop sizes.
 Build first (npm run build), then start the server:  python3 -m http.server 8124
 """
@@ -88,6 +88,14 @@ def tap_bottle(page):
         problems.append("tapping the jar brought no food")
 
 
+def hear_water(page):
+    """After the taps before this, the browser lets the water be heard."""
+    try:
+        page.wait_for_function("reef.sound.state === 'running'", timeout=20000)
+    except Exception:
+        problems.append("the water makes no sound")
+
+
 def main():
     shots = "--shots" in sys.argv
     with sync_playwright() as p:
@@ -105,6 +113,7 @@ def main():
             page.screenshot(path="shots/page-phone.png")
         tap_animals(page)
         tap_bottle(page)
+        hear_water(page)
         page.close()
 
         for saved in ['{"at":1,"data":{"version":1,"animals":[1,2,3]}}', "not json", '{"at":5,"data":null}']:

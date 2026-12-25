@@ -17,6 +17,8 @@ menus: you look, and now and then you feed them.
 - **Feed**: tap the jar of food beside the tank. An automatic feeder clipped to
   the glass also drops three meals every tank day, so nobody goes hungry while
   you are away.
+- **Listen**: soft water runs in an endless loop from the first time you touch the
+  page (browsers keep a page silent until then).
 
 One real second is one minute in the tank, so a tank day lasts 24 minutes. The
 tank is saved in the browser and carries on from where it would have been when
@@ -70,6 +72,7 @@ src/
   main.js              start-up, the frame loop, saving
   config.js            tank size, strength of the current, the clock
   framing.js           how the tank fits on a screen
+  sound.js             the sound of the water
   storage.js           saves in the browser (and in Claude, when hosted there)
   opening/             the photograph that is alive until the tank is ready
     picture.js         ripples, sway and swimming fish over a photograph
@@ -130,6 +133,7 @@ Two Python scripts drive a headless Chromium through
 here. `npm run check` opens the real page, looks for errors, taps every animal
 for its name and taps the jar. `tools/still.py` retakes the pictures that the
 page opens with: run it after a change to how the tank looks, between two builds.
+`tools/sound.py` makes the sound of the water, `assets/water.mp3`, from scratch.
 
 ## ภาษาไทย
 
@@ -139,6 +143,7 @@ page opens with: run it after a change to how the tank looks, between two builds
 - ลากเพื่อหมุนมุมมอง บีบเพื่อซูม แตะที่ว่างสองครั้งเพื่อกลับมาเห็นทั้งตู้
 - แตะสัตว์ ปะการัง หรือสาหร่าย เพื่อดูชื่อวิทยาศาสตร์
 - แตะขวดอาหารข้างตู้เพื่อให้อาหาร (มีเครื่องให้อาหารอัตโนมัติวันละ 3 มื้อด้วย)
+- มีเสียงน้ำคลอเบาๆ วนไปตลอด เริ่มดังเมื่อแตะหน้าจอครั้งแรก
 
 เปิดใช้ได้โดยเสิร์ฟโฟลเดอร์นี้ด้วย static server ใดก็ได้
 ถ้าแก้โค้ดใน `src/` ให้รัน `npm run build` ก่อน commit

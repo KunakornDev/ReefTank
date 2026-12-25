@@ -8,6 +8,7 @@
 import { SWIMMERS, swimIn } from './opening/swimmers.js';
 import { createScene } from './render/scene.js';
 import { createLife } from './sim/life.js';
+import { createSound } from './sound.js';
 import { createStorage } from './storage.js';
 
 const AUTOSAVE_SECONDS = 15;
@@ -42,6 +43,20 @@ function joinOpening() {
   for (const swimmer of SWIMMERS) life.place(swimmer.id, swimIn(swimmer, time));
 }
 joinOpening();
+
+// ----- the sound of the water -----
+
+/** Opened before the tank is, so that a touch on the opening picture already counts. */
+function openSound() {
+  try {
+    const here = new URL(import.meta.url);
+    return createSound(new URL(`../assets/water.mp3${here.search}`, here));
+  } catch (error) {
+    console.warn('reef-tank: no sound', error);
+    return null;
+  }
+}
+const sound = openSound();
 
 // ----- the name tag -----
 
@@ -137,6 +152,7 @@ window.ready = true;
 if (new URLSearchParams(window.location.search).has('debug')) {
   window.reef = {
     scene,
+    sound,
     get life() {
       return life;
     },

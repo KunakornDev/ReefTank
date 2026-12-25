@@ -5,19 +5,19 @@
     <title>Reef tank</title>
     <meta
       name="claude:search"
-      content="A small living 3D reef tank on a wooden table, filling the screen with no buttons. Two clownfish, a royal gramma, a firefish, a cleaner shrimp and a hermit crab follow their own routines around a bubble-tip anemone, corals and algae. Drag to look around, tap an animal or coral to see its scientific name, tap the food jar beside the tank to feed. Also known as a virtual aquarium, fish tank simulation or nano reef."
+      content="A small living 3D reef tank on a wooden table, filling the screen with no buttons. Two clownfish, a royal gramma, a firefish, a cleaner shrimp and a hermit crab follow their own routines around a bubble-tip anemone, corals and algae. Drag to look around, tap an animal or coral to see its scientific name, tap the food jar beside the tank to feed. Soft aquarium water sound, looping. Also known as a virtual aquarium, fish tank simulation or nano reef."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#3b322c" />
     <!-- The living tank: fetched at once, but behind the photograph in the queue. -->
-    <link rel="modulepreload" href="dist/reef.js?v=361d3602" fetchpriority="low" />
+    <link rel="modulepreload" href="dist/reef.js?v=e46d2e04" fetchpriority="low" />
     <style>
       @font-face {
         font-family: Literata;
         font-style: italic;
         font-weight: 500;
         font-display: swap;
-        src: url('assets/literata-italic.woff2?v=361d3602') format('woff2');
+        src: url('assets/literata-italic.woff2?v=e46d2e04') format('woff2');
       }
 
       html,
@@ -116,10 +116,10 @@
   </head>
   <body>
     <picture>
-      <source media="(min-aspect-ratio: 1/1)" srcset="assets/tank-wide.webp?v=361d3602" />
-      <source media="(min-aspect-ratio: 4/5)" srcset="assets/tank-square.webp?v=361d3602" />
-      <source media="(min-aspect-ratio: 5/8)" srcset="assets/tank-card.webp?v=361d3602" />
-      <img id="still" src="assets/tank-tall.webp?v=361d3602" alt="" fetchpriority="high" />
+      <source media="(min-aspect-ratio: 1/1)" srcset="assets/tank-wide.webp?v=e46d2e04" />
+      <source media="(min-aspect-ratio: 4/5)" srcset="assets/tank-square.webp?v=e46d2e04" />
+      <source media="(min-aspect-ratio: 5/8)" srcset="assets/tank-card.webp?v=e46d2e04" />
+      <img id="still" src="assets/tank-tall.webp?v=e46d2e04" alt="" fetchpriority="high" />
     </picture>
     <canvas id="picture"></canvas>
     <canvas
@@ -133,7 +133,7 @@
       // Sets the photograph in motion (src/opening/picture.js). A worker draws it, so that
       // nothing the page is busy with can hold it up.
       (() => {
-        const script = new URL('dist/opening.js?v=361d3602', document.baseURI);
+        const script = new URL('dist/opening.js?v=e46d2e04', document.baseURI);
         const startedAt = performance.timeOrigin + performance.now();
         const screen = () => ({
           width: document.body.clientWidth,
@@ -186,7 +186,7 @@
       })();
     </script>
     <script type="module">
-      import('./dist/reef.js?v=361d3602').catch((error) => {
+      import('./dist/reef.js?v=e46d2e04').catch((error) => {
         console.error(error);
         const trouble = document.createElement('p');
         trouble.id = 'trouble';
