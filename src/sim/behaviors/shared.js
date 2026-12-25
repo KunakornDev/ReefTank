@@ -12,6 +12,7 @@ import { createGoal, isNear, isNearOnGround, lookAlong, lookAt } from '../goals.
 import { growTrait, NEED_FULL, soothe, warm } from '../memory.js';
 import { ANEMONE_CROWN, ANEMONE_RADIUS, clientSpot, isKeptOut } from '../places.js';
 import { rockDistance } from '../terrain.js';
+import { canWalkNear } from '../walking.js';
 
 /** An animal this rested or less wants a nap. */
 const SLEEPY_BELOW = 30;
@@ -53,8 +54,13 @@ const CLEANING = Object.freeze({
 const SAME_LEVEL = 0.5;
 
 /** Visitors that do not live in the anemone stop this far short of it. */
-const ANEMONE_BERTH = ANEMONE_RADIUS + 0.4;
-const VISIT = Object.freeze({ bond: 0.012, closeEnough: 1.2, rockClearance: 0.15 });
+const ANEMONE_BERTH = ANEMONE_RADIUS + 0.8;
+const VISIT = Object.freeze({
+  bond: 0.012,
+  closeEnough: 1.2,
+  rockClearance: 0.15,
+  distance: 0.6, // from middle to middle, the nearest it comes
+});
 
 const fromCrown = new Vector3();
 
@@ -221,7 +227,7 @@ export function canWalkTo(animal, flake, range) {
   const { position } = animal;
   if (isKeptOut(flake.spot.x, flake.spot.z)) return false;
   if (Math.abs(flake.spot.y - position.y) > SAME_LEVEL) return false;
-  return flake.spot.distanceTo(position) < range;
+  return flake.spot.distanceTo(position) < range && canWalkNear(animal, flake.spot);
 }
 
 /** Moves a point out of the anemone's reach, for visitors that do not live there. */
@@ -238,7 +244,7 @@ export function visitNeighbour(animal, world, neighbour) {
     random.range(-0.5, 0.5),
     random.range(0.05, 0.35),
     random.range(0.2, 0.6),
-  );
+  ).clampLength(VISIT.distance, Infinity);
 
   return createGoal(
     'social',
@@ -246,9 +252,10 @@ export function visitNeighbour(animal, world, neighbour) {
     () => {
       const { intent } = animal;
       intent.aim.copy(neighbour.position).add(beside);
-      // If the spot beside it is in the rock, right up to the neighbour will have to do.
+      // If the spot beside it is in the rock, this side of the neighbour will have to do.
       if (rockDistance(intent.aim.x, intent.aim.y, intent.aim.z) < VISIT.rockClearance) {
-        intent.aim.copy(neighbour.position);
+        intent.aim.copy(animal.position).sub(neighbour.position).setLength(VISIT.distance);
+        intent.aim.add(neighbour.position);
       }
       if (!animal.kind.hosted) keepClearOfAnemone(intent.aim);
       intent.pace = isNear(animal, 0.4) ? 0.35 : 0.75;

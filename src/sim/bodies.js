@@ -10,11 +10,11 @@
 
 import { Vector3 } from 'three';
 import { TANK } from '../config.js';
-import { ANEMONE_CROWN, ANEMONE_RADIUS, CORAL_HEADS } from './places.js';
+import { anemoneDistance, coralDistance, pumpDistance } from './places.js';
 import { rockDistance, sandHeight } from './terrain.js';
 
 /** One section: how far ahead of the middle it lies, and its reach above, below and to each side. */
-const section = (at, above, below, aside) => Object.freeze({ at, above, below, aside });
+export const section = (at, above, below, aside) => Object.freeze({ at, above, below, aside });
 
 /**
  * The hulls, from the tip of the nose to the end of the tail fin, in body
@@ -81,6 +81,7 @@ const FEEL = 0.04;
 const nose = new Vector3();
 const above = new Vector3();
 const left = new Vector3();
+const axes = Object.freeze({ nose, above, left });
 const middle = new Vector3();
 const point = new Vector3();
 const away = new Vector3();
@@ -94,15 +95,9 @@ function solidDistance(x, y, z, hosted) {
     TANK.waterLevel - y,
   );
   if (y < SAND_BELOW) distance = Math.min(distance, y - sandHeight(x, z));
-  for (const { center, radius } of CORAL_HEADS) {
-    distance = Math.min(distance, Math.hypot(x - center.x, y - center.y, z - center.z) - radius);
-  }
+  distance = Math.min(distance, coralDistance(x, y, z), pumpDistance(x, y, z));
   // Only the clownfish may touch the anemone.
-  if (!hosted) {
-    const { x: cx, y: cy, z: cz } = ANEMONE_CROWN;
-    distance = Math.min(distance, Math.hypot(x - cx, y - cy, z - cz) - ANEMONE_RADIUS);
-  }
-  return distance;
+  return hosted ? distance : Math.min(distance, anemoneDistance(x, y, z));
 }
 
 /**
@@ -122,28 +117,35 @@ function awayFromSolid({ x, y, z }, hosted, out) {
   return Math.max(slope, 1);
 }
 
-/** Works out which way nose, back and left flank point for a heading. */
-function setAxes(yaw, pitch) {
+/** Works out which way nose, back and left flank point for a heading, into `axes`. */
+export function setAxes({ nose, above, left }, yaw, pitch) {
   const level = Math.cos(pitch);
   nose.set(Math.sin(yaw) * level, Math.sin(pitch), Math.cos(yaw) * level);
   above.set(-Math.sin(yaw) * Math.sin(pitch), level, -Math.cos(yaw) * Math.sin(pitch));
   left.set(Math.cos(yaw), 0, -Math.sin(yaw));
 }
 
+/**
+ * Pushes a fish by `amount` in a direction, at the point `at` along its body
+ * (0 is the middle). Near the nose or the tail a rod turns more and slides less.
+ */
+export function nudge(animal, { left, above }, direction, amount, at, mayTurn) {
+  const { position, length, motion } = animal;
+  const leverage = mayTurn ? at * ROD : 0;
+  const push = amount / (1 + leverage * at);
+  position.addScaledVector(direction, push);
+  motion.yaw += (direction.dot(left) * leverage * push) / length;
+  motion.pitch += (direction.dot(above) * leverage * push) / length;
+}
+
 /** Pushes the fish off whatever one point of its rim is touching. Returns false if it is free. */
 function pushOff(animal, part, mayTurn) {
-  const { position, length, motion } = animal;
   const { hosted } = animal.kind;
   const overlap = SKIN - solidDistance(point.x, point.y, point.z, hosted);
   if (overlap <= 0) return false;
 
-  // Pushed near the nose or the tail, a rod turns more and slides less.
   const slope = awayFromSolid(point, hosted, away);
-  const leverage = mayTurn ? part.at * ROD : 0;
-  const push = overlap / slope / (1 + leverage * part.at);
-  position.addScaledVector(away, push);
-  motion.yaw += (away.dot(left) * leverage * push) / length;
-  motion.pitch += (away.dot(above) * leverage * push) / length;
+  nudge(animal, axes, away, overlap / slope, part.at, mayTurn);
   return true;
 }
 
@@ -158,7 +160,7 @@ export function keepClear(animal) {
 
   for (let round = 0; round < ROUNDS.turning + ROUNDS.sliding; round++) {
     let touching = false;
-    setAxes(motion.yaw, motion.pitch);
+    setAxes(axes, motion.yaw, motion.pitch);
 
     for (const part of HULLS[animal.species]) {
       middle.copy(position).addScaledVector(nose, part.at * length);
@@ -188,7 +190,7 @@ export function keepClear(animal) {
 export function roomToRock(animal, lookAhead, out) {
   const { position, length, motion } = animal;
   let least = Infinity;
-  setAxes(motion.yaw, motion.pitch);
+  setAxes(axes, motion.yaw, motion.pitch);
 
   for (const part of HULLS[animal.species]) {
     point.copy(position).addScaledVector(nose, part.at * length);

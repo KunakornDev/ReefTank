@@ -13,6 +13,14 @@ import { CLOCK, TANK } from '../src/config.js';
 import { FLAKE_LIFETIME } from '../src/sim/food.js';
 import { CORALS, FOOD_DROPS } from '../src/sim/layout.js';
 import { createLife } from '../src/sim/life.js';
+import {
+  HERMIT_LOOKOUTS,
+  ROUTE_ALONG_PANE,
+  ROUTE_PAST_ANEMONE,
+  SHRIMP_PATCHES,
+  SHRIMP_REST,
+  STATION_PERCHES,
+} from '../src/sim/places.js';
 import { ANEMONE_SITE, groundHeight, rockDistance, sandHeight } from '../src/sim/terrain.js';
 
 const STEP = CLOCK.step;
@@ -33,13 +41,12 @@ const isWalker = (animal) => animal.species === 'shrimp' || animal.species === '
 const crownDistance = ({ x, y, z }) =>
   Math.hypot(x - ANEMONE_SITE.x, y - ANEMONE_SITE.crownY, z - ANEMONE_SITE.z);
 
-/** The corals as balls of their keep-out radius sitting on the ground. */
-const CORAL_HEADS = CORALS.map((coral) => ({
-  x: coral.x,
-  y: groundHeight(coral.x, coral.z, coral.fromY ?? 4) + coral.keepOut,
-  z: coral.z,
-  radius: coral.keepOut,
-}));
+/** How deep a point is in the oval that a coral is drawn in: 0 at its rim, 1 in its middle. */
+function depthInCoral({ x, y, z }, { spread: { size, offset }, ...coral }) {
+  const foot = groundHeight(coral.x, coral.z, coral.fromY ?? 4);
+  const middle = [coral.x + offset[0], foot + coral.keepOut + offset[1], coral.z + offset[2]];
+  return 1 - Math.hypot(...[x, y, z].map((at, axis) => (at - middle[axis]) / size[axis]));
+}
 
 /** Steps a tank by whole simulation steps (a hair more, so that rounding never skips one). */
 function run(life, seconds) {
@@ -104,12 +111,8 @@ function checkView(animal, problems) {
     );
     if (onCoral) problems.add(`${animal.id}: walking on a coral`);
   } else {
-    const inCoral = CORAL_HEADS.some(
-      (head) =>
-        Math.hypot(position.x - head.x, position.y - head.y, position.z - head.z) <
-        head.radius - 0.01,
-    );
-    if (inCoral) problems.add(`${animal.id}: swimming through a coral`);
+    if (CORALS.some((coral) => depthInCoral(position, coral) > 0.03))
+      problems.add(`${animal.id}: swimming through a coral`);
   }
 }
 
@@ -387,6 +390,73 @@ test('the firefish grows more confident, and the hermit crab changes shell', () 
   );
 });
 
+// ----- the two that walk -----
+
+/** Sends a walker somewhere and returns the seconds it takes, or null if it does not get there. */
+function secondsToWalk(life, walker, spot, patience) {
+  const goal = {
+    kind: 'explore',
+    client: null,
+    finish: null,
+    run() {
+      walker.intent.aim.copy(spot);
+    },
+  };
+  for (let step = 0; step * STEP < patience; step++) {
+    walker.goal = Object.assign(goal, { timeLeft: Infinity });
+    walker.mind.needs.fullness = 100; // no flake on the way is worth a stop
+    life.step(STEP + 1e-9);
+    const across = Math.hypot(walker.position.x - spot.x, walker.position.z - spot.z);
+    if (across < 0.06) return Math.abs(walker.position.y - spot.y) < 0.12 ? step * STEP : null;
+  }
+  return null;
+}
+
+test('the shrimp and the hermit crab can walk to every one of their places', () => {
+  const positions = (places) => Object.values(places).map(({ position }) => position);
+  const errands = [
+    [4, [...positions(SHRIMP_PATCHES), SHRIMP_REST, ...STATION_PERCHES]],
+    [5, [...positions(HERMIT_LOOKOUTS), ...ROUTE_ALONG_PANE, ...ROUTE_PAST_ANEMONE]],
+  ];
+  for (const [index, spots] of errands) {
+    const life = createLife();
+    const walker = life.animals[index];
+    for (const spot of spots) {
+      const where = `${walker.id} to ${spot.toArray().map((at) => at.toFixed(2))}`;
+      assert.notEqual(secondsToWalk(life, walker, spot, 70), null, where);
+    }
+  }
+});
+
+test('nobody marches on the spot, and the crab goes round the empty shells', () => {
+  const life = createLife();
+  const walkers = life.animals.filter(isWalker);
+  const from = new Map(walkers.map((walker) => [walker, walker.position.clone()]));
+  let idle = 0;
+  for (let second = 0; second < SECONDS_PER_DAY; second += 2) {
+    const wasStriving = new Map(walkers.map((walker) => [walker, isStriving(walker)]));
+    run(life, 2);
+    for (const walker of walkers) {
+      const moved = walker.position.distanceTo(from.get(walker));
+      if (wasStriving.get(walker) && isStriving(walker) && moved < 0.04) idle += 2;
+      from.get(walker).copy(walker.position);
+    }
+    for (const { position } of life.spareShells) {
+      assert.ok(
+        position.distanceTo(life.animals[5].position) > 0.18,
+        'the crab walks over a shell',
+      );
+    }
+  }
+  assert.ok(idle < SECONDS_PER_DAY * 0.02, `${idle} s of marching on the spot in a day`);
+});
+
+/** True while a walker means to get somewhere that is not right beside it. */
+function isStriving({ intent, position, withdrawn }) {
+  const distance = Math.hypot(intent.aim.x - position.x, intent.aim.z - position.z);
+  return distance > 0.2 && intent.pace > 0.3 && withdrawn < 0.1;
+}
+
 // ----- a tank with a keeper: a day of feeding by hand -----
 
 test('a day with a keeper: hand feeding is safe, builds trust and teaches the hour', () => {
@@ -455,6 +525,34 @@ test('feed: the flakes are in the air first, and a full tank gets no more', () =
       Math.abs(flake.position.x) < TANK.halfWidth && Math.abs(flake.position.z) < TANK.halfDepth,
     );
   }
+});
+
+test('flakes come to rest on something: rock, sand or a coral', () => {
+  const life = createLife();
+  for (let minute = 0; minute < 20; minute++) {
+    life.feed({ ...FOOD_DROPS.bottle, delay: 0 });
+    run(life, 60);
+    for (const flake of life.foods) {
+      if (flake.lying < 1) continue;
+      const { x, y, z } = flake.position;
+      const onGround = y - groundHeight(x, z, y + 0.1) < 0.06;
+      const onCoral = CORALS.some((coral) => Math.abs(depthInCoral(flake.position, coral)) < 0.12);
+      assert.ok(onGround || onCoral, `a flake hangs in the water at ${[x, y, z]}`);
+    }
+  }
+});
+
+test('a tank that was out of sight for hours has no old flakes in it', () => {
+  const life = createLife();
+  life.feed({ ...FOOD_DROPS.bottle, delay: 0 });
+  life.feed({ ...FOOD_DROPS.bottle, delay: 0 });
+  assert.equal(life.hasPlenty, true, 'the jar can tell that there is plenty');
+  run(life, 8);
+  life.elapse(5);
+  assert.equal(life.foods.length, 0);
+  assert.equal(life.hasPlenty, false);
+  assert.ok(life.animals.every((animal) => animal.carrying === null));
+  run(life, 5);
 });
 
 // ----- replaying, saving, loading -----

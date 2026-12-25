@@ -81,6 +81,7 @@ src/
     life.js            createLife(): clock, meals, stepping, saving
     terrain.js         the rock and sand as a distance field
     layout.js          where the corals stand
+    crowding.js        keeps the animals out of each other's way, and bodies
     ...                needs, memory, motion, one file of habits per species
   render/              three.js: no decisions in here
     scene.js           assembles everything around one renderer

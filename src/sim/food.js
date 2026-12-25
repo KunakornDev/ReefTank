@@ -6,7 +6,7 @@
 import { Vector3 } from 'three';
 import { TANK, WATER } from '../config.js';
 import { clamp, TAU } from '../util/math.js';
-import { CORAL_HEADS } from './places.js';
+import { CORAL_HEADS, ovalDistance } from './places.js';
 import { groundHeight } from './terrain.js';
 
 /** Seconds a flake lasts in the water before it dissolves. */
@@ -107,11 +107,12 @@ function sink(flake, dt, time) {
 function catchOnCoral(flake) {
   const { spot } = flake;
   for (const head of CORAL_HEADS) {
-    offset.copy(spot).sub(head.center);
-    const distance = offset.length();
-    if (distance >= head.radius) continue;
+    if (ovalDistance(head, spot.x, spot.y, spot.z, 0) >= 0) continue;
 
-    spot.copy(head.center).addScaledVector(offset, head.radius / Math.max(distance, 1e-6));
+    // Out of the oval again, straight up from where it has come in.
+    offset.copy(spot).sub(head.center);
+    const across = (offset.x / head.a) ** 2 + (offset.z / head.c) ** 2;
+    spot.y = head.center.y + head.b * Math.sqrt(Math.max(0, 1 - across));
     flake.settled = true;
     return;
   }
@@ -153,6 +154,11 @@ export function createFood(random) {
         const turn = (i + random.next()) * SPRINKLE_GAP;
         pieces.push(createFlake(random, x, z, delay + turn, source));
       }
+    },
+
+    /** Whatever was left has long dissolved. */
+    clear() {
+      pieces.length = 0;
     },
 
     /** Keeps every flake's place, to blend from after the next step. */

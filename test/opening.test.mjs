@@ -9,7 +9,7 @@ import { DEPTHS, SPRITES } from '../src/opening/pictures.js';
 import { SWIMMERS, swimIn } from '../src/opening/swimmers.js';
 import { CAST } from '../src/sim/animals.js';
 import { createLife } from '../src/sim/life.js';
-import { CORAL_HEADS } from '../src/sim/places.js';
+import { coralDistance } from '../src/sim/places.js';
 import { rockDistance, sandHeight } from '../src/sim/terrain.js';
 import { build } from '../tools/build.mjs';
 
@@ -34,10 +34,7 @@ test('the fish swim in through open water, however long the tank takes', () => {
         assert.ok(Math.abs(at) < TANK.halfWidth - 0.05, `${where}: glass`);
         assert.ok(rockDistance(at, y, z) > swimmer.length * 0.1, `${where}: rock`);
         assert.ok(y > sandHeight(at, z) + swimmer.length * 0.25, `${where}: sand`);
-        for (const { center, radius } of CORAL_HEADS) {
-          const clear = Math.hypot(at - center.x, y - center.y, z - center.z) - radius;
-          assert.ok(clear > 0, `${where}: coral`);
-        }
+        assert.ok(coralDistance(at, y, z) > 0, `${where}: coral`);
       }
     }
   }

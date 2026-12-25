@@ -12,7 +12,8 @@ import { TANK, WATER } from '../config.js';
 import { clamp, damp, lerp, smoothstep, TAU } from '../util/math.js';
 import { noise } from '../util/noise.js';
 import { keepClear, roomToRock } from './bodies.js';
-import { ANEMONE_CROWN, ANEMONE_RADIUS, CORAL_HEADS } from './places.js';
+import { bendInto } from './crowding.js';
+import { ANEMONE_CROWN, anemoneDistance, CORAL_HEADS, ovalDistance } from './places.js';
 import { rockNormal, sandHeight } from './terrain.js';
 import { findWayRound, isWayClear } from './waterways.js';
 
@@ -94,10 +95,14 @@ const ROCK_CLEARANCE = Object.freeze({ open: 0.2, snug: 0.05, extra: 0.03 });
 const LOOK_AHEAD = 0.5;
 /** Clearance kept from the coral heads: body lengths plus a fixed part. */
 const CORAL_CLEARANCE = Object.freeze({ lengths: 0.25, extra: 0.05 });
-/** Fish that do not live in the anemone stay this far from the middle of its crown. */
-const ANEMONE_BERTH = ANEMONE_RADIUS + 0.25;
-/** Room between two fish, in summed body lengths; a pair in its anemone sits closer. */
-const PERSONAL_SPACE = Object.freeze({ neighbours: 0.6, pair: 0.36 });
+/** Fish that do not live in the anemone stay this far from its tentacles. */
+const ANEMONE_BERTH = 0.25;
+/**
+ * The water a fish likes to have between itself and another animal, in tank
+ * units; a pair in its anemone sits closer. `push` is how hard it moves away
+ * and `pass` how readily it goes over or under whoever is in its way.
+ */
+const PERSONAL_SPACE = Object.freeze({ neighbours: 0.32, pair: 0.17, push: 1.1, pass: 0.7 });
 
 /** Margins at which a fish turns back from the glass, the surface and the sand. */
 const GLASS_MARGIN = Object.freeze({ fixed: 0.16, lengths: 0.35 });
@@ -126,6 +131,8 @@ export function createSwimmer(heading, index) {
     yaw: heading,
     pitch: 0,
     yawRate: 0,
+    turning: 0, // how fast the heading really swings round, smoothed
+    bend: 0, // how far the body bends into the turn, -1 .. 1, left positive
     pushing: false,
     strokeTime: 0, // seconds left of the push or glide in progress
     surge: 1, // the stroke's effect on the speed
@@ -140,6 +147,8 @@ export function steady({ motion, forward, velocity }) {
   motion.yaw = Math.atan2(forward.x, forward.z);
   motion.pitch = 0;
   motion.yawRate = 0;
+  motion.turning = 0;
+  motion.bend = 0;
 }
 
 /**
@@ -181,11 +190,20 @@ export function swim(animal, world, dt) {
   );
   position.addScaledVector(velocity, dt);
   keepClear(animal);
+  animal.effort = body.power * lerp(IDLE_EFFORT, 1, Math.max(swimming, hurry));
+}
+
+/**
+ * Ends the step of a swimmer, after others may have pushed it aside: the body
+ * points along its heading and bends as far as that has swung round.
+ */
+export function straighten({ motion: body, forward, before }, dt) {
+  const { x, z } = before.forward;
+  bendInto(body, wrapAngle(body.yaw - Math.atan2(x, z)), dt);
+  body.yaw = wrapAngle(body.yaw);
 
   const level = Math.cos(body.pitch);
-  animal.forward.set(Math.sin(body.yaw) * level, Math.sin(body.pitch), Math.cos(body.yaw) * level);
-
-  animal.effort = body.power * lerp(IDLE_EFFORT, 1, Math.max(swimming, hurry));
+  forward.set(Math.sin(body.yaw) * level, Math.sin(body.pitch), Math.cos(body.yaw) * level);
 }
 
 /**
@@ -204,12 +222,13 @@ function findWay(animal, dt) {
 
   way.checkIn = WAY.checkEvery;
   way.aim.copy(intent.aim);
-  if (isWayClear(position, intent.aim)) {
+  const { hosted } = animal.kind;
+  if (isWayClear(position, intent.aim, hosted)) {
     way.direct = true;
     animal.blocked = false;
     return;
   }
-  const found = findWayRound(position, intent.aim, way.point);
+  const found = findWayRound(position, intent.aim, way.point, hosted);
   way.direct = !found;
   animal.blocked = !found;
 }
@@ -235,7 +254,7 @@ function steer(animal, world, snug, dt) {
   if (animal.dash > 0) want.setLength(cruise * DASH);
 
   want.x += Math.sin(world.time * 0.37 + position.z) * CURRENT_SWAY * WATER.flow;
-  avoidNeighbours(animal, world.animals, shove);
+  avoidNeighbours(animal, world.crowd.near(animal), shove);
   avoidRock(animal, shove, snug);
   avoidCorals(animal, shove);
   if (!animal.kind.hosted) avoidAnemone(position);
@@ -253,17 +272,23 @@ function addDrift(target, animal, time) {
   target.z += (noise(t, phase, 13.5) - 0.5) * 2 * reach;
 }
 
-function avoidNeighbours(animal, animals, shove) {
-  const { position, length } = animal;
+/** Turns the wish away from animals that are close by, and round those that are in the way. */
+function avoidNeighbours(animal, company, shove) {
+  for (const { other, pair, side } of company) {
+    // Whoever sees off an intruder goes for it.
+    if (other === animal.chase.target) continue;
+    const isMate = animal.kind.hosted && other.kind.hosted;
+    const room = isMate ? PERSONAL_SPACE.pair : PERSONAL_SPACE.neighbours;
+    if (pair.gap >= room) continue;
 
-  for (const other of animals) {
-    if (other === animal || !other.kind.swims) continue;
-    const pair = animal.kind.hosted && other.kind.hosted;
-    const room = (length + other.length) * (pair ? PERSONAL_SPACE.pair : PERSONAL_SPACE.neighbours);
-    offset.copy(position).sub(other.position);
-    const distance = offset.length();
-    if (distance >= room || distance < 1e-3) continue;
-    want.addScaledVector(offset, ((room - distance) / room / distance) * shove * 1.2);
+    const closeness = clamp(1 - pair.gap / room, 0, 1);
+    normal.copy(pair.normal).multiplyScalar(side); // away from the other
+    const approach = -want.dot(normal);
+    want.addScaledVector(normal, closeness * closeness * shove * PERSONAL_SPACE.push);
+    if (approach <= 0) continue;
+    want.addScaledVector(normal, approach * closeness);
+    const isAbove = animal.position.y - other.position.y || animal.index - other.index;
+    want.y += Math.sign(isAbove) * approach * closeness * PERSONAL_SPACE.pass;
   }
 }
 
@@ -288,19 +313,18 @@ function avoidCorals(animal, shove) {
   const clearance = length * CORAL_CLEARANCE.lengths + CORAL_CLEARANCE.extra;
 
   for (const head of CORAL_HEADS) {
-    offset.copy(position).sub(head.center);
-    const distance = offset.length();
-    const reach = head.radius + clearance;
-    if (distance >= reach || distance < 1e-3) continue;
-    want.addScaledVector(offset, ((reach - distance) / clearance / distance) * shove * 1.5);
+    const room = ovalDistance(head, position.x, position.y, position.z, clearance);
+    if (room >= clearance) continue;
+    offset.copy(position).sub(head.center).normalize();
+    want.addScaledVector(offset, (1 - room / clearance) * shove * 1.5);
   }
 }
 
 function avoidAnemone(position) {
-  offset.copy(position).sub(ANEMONE_CROWN);
-  const distance = offset.length();
-  if (distance >= ANEMONE_BERTH || distance < 1e-3) return;
-  want.addScaledVector(offset, ((ANEMONE_BERTH - distance) / distance) * 0.9);
+  const room = anemoneDistance(position.x, position.y, position.z);
+  if (room >= ANEMONE_BERTH) return;
+  offset.copy(position).sub(ANEMONE_CROWN).normalize();
+  want.addScaledVector(offset, (ANEMONE_BERTH - room) * 0.9);
 }
 
 /** Turns the wish back from the glass, the surface and the sand. */

@@ -10,15 +10,15 @@
 
 import { Vector3 } from 'three';
 import { TANK } from '../config.js';
-import { CORAL_HEADS } from './places.js';
+import { anemoneDistance, coralDistance } from './places.js';
 import { rockDistance, sandHeight } from './terrain.js';
 
 /** The size of a cell. Rock thinner than this can slip through the grid; the fish's own steering copes with that. */
 const CELL = 0.25;
-/** A cell is open water if its middle is this far from rock, coral and sand. */
-const OPEN = Object.freeze({ rock: 0.1, coral: 0.08, sand: 0.06 });
-/** A line is clear if rock and coral stay this far from it, checked at this spacing. */
-const LINE = Object.freeze({ rock: 0.05, coral: 0, spacing: 0.1 });
+/** A cell is open water if its middle is this far from rock, coral, sand and the anemone. */
+const OPEN = Object.freeze({ rock: 0.1, coral: 0.05, sand: 0.06, anemone: 0.1 });
+/** A line is clear if rock, coral and anemone stay this far from it, checked at this spacing. */
+const LINE = Object.freeze({ rock: 0.05, coral: 0, anemone: 0.05, spacing: 0.1 });
 /** Both ends of a line may sit snug against the rock (a fish at its cave, a flake on a stone). */
 const SNUG_ENDS = 0.18;
 /** At most this many cells of a way round are tried as the next point to head for. */
@@ -39,35 +39,30 @@ const column = (x) => Math.min(Math.max(Math.floor((x + TANK.halfWidth) / CELL),
 const layer = (y) => Math.min(Math.max(Math.floor(y / CELL), 0), COUNT_Y - 1);
 const row = (z) => Math.min(Math.max(Math.floor((z + TANK.halfDepth) / CELL), 0), COUNT_Z - 1);
 
-function insideCoral(x, y, z, margin) {
-  for (const head of CORAL_HEADS) {
-    const reach = head.radius + margin;
-    const dx = x - head.center.x;
-    const dy = y - head.center.y;
-    const dz = z - head.center.z;
-    if (dx * dx + dy * dy + dz * dz < reach * reach) return true;
-  }
-  return false;
-}
-
 function isOpenWater(x, y, z) {
   if (y > TANK.waterLevel || y < sandHeight(x, z) + OPEN.sand) return false;
-  return rockDistance(x, y, z) > OPEN.rock && !insideCoral(x, y, z, OPEN.coral);
+  return rockDistance(x, y, z) > OPEN.rock && coralDistance(x, y, z) > OPEN.coral;
 }
 
-/** 1 for every cell whose middle lies in open water. */
-const open = (() => {
+/** 1 for every cell whose middle passes the test. */
+function survey(isOpen) {
   const cells = new Uint8Array(CELLS);
   for (let k = 0; k < COUNT_Z; k++) {
     for (let j = 0; j < COUNT_Y; j++) {
       for (let i = 0; i < COUNT_X; i++) {
-        const isOpen = isOpenWater(centerX(i), centerY(j), centerZ(k));
-        cells[i + STRIDE_Y * j + STRIDE_Z * k] = isOpen ? 1 : 0;
+        const cell = i + STRIDE_Y * j + STRIDE_Z * k;
+        cells[cell] = isOpen(centerX(i), centerY(j), centerZ(k), cell) ? 1 : 0;
       }
     }
   }
   return cells;
-})();
+}
+
+/** The open water: for the clownfish, and for those that must not touch their anemone. */
+const openToHosts = survey(isOpenWater);
+const openToOthers = survey(
+  (x, y, z, cell) => openToHosts[cell] === 1 && anemoneDistance(x, y, z) > OPEN.anemone,
+);
 
 // Working memory for the search, reused by every call.
 const stepsToGoal = new Int16Array(CELLS);
@@ -75,14 +70,16 @@ const queue = new Int32Array(CELLS);
 const way = new Int32Array(CELLS);
 const middle = new Vector3();
 let queued = 0;
+let open = openToHosts; // the water that the search in progress may use
 
 /**
  * True if a fish can swim straight from one point to the other.
  *
  * @param {Vector3} from
  * @param {Vector3} to
+ * @param {boolean} hosted whether the fish lives in the anemone
  */
-export function isWayClear(from, to) {
+export function isWayClear(from, to, hosted) {
   const length = from.distanceTo(to);
   const samples = Math.ceil(length / LINE.spacing);
 
@@ -93,7 +90,8 @@ export function isWayClear(from, to) {
     const x = from.x + (to.x - from.x) * t;
     const y = from.y + (to.y - from.y) * t;
     const z = from.z + (to.z - from.z) * t;
-    if (rockDistance(x, y, z) < LINE.rock || insideCoral(x, y, z, LINE.coral)) return false;
+    if (rockDistance(x, y, z) < LINE.rock || coralDistance(x, y, z) < LINE.coral) return false;
+    if (!hosted && anemoneDistance(x, y, z) < LINE.anemone) return false;
   }
   return true;
 }
@@ -161,9 +159,11 @@ function middleOf(cell, out) {
  * @param {Vector3} from where the fish is
  * @param {Vector3} to where it wants to be
  * @param {Vector3} out receives the point to head for
+ * @param {boolean} hosted whether the fish lives in the anemone
  * @returns {boolean} false if no way leads there at all
  */
-export function findWayRound(from, to, out) {
+export function findWayRound(from, to, out, hosted) {
+  open = hosted ? openToHosts : openToOthers;
   const start = column(from.x) + STRIDE_Y * layer(from.y) + STRIDE_Z * row(from.z);
   const goal = column(to.x) + STRIDE_Y * layer(to.y) + STRIDE_Z * row(to.z);
   if (start === goal) {
@@ -182,7 +182,7 @@ export function findWayRound(from, to, out) {
   // Cut the corners: head for the farthest cell that is in plain sight.
   const skip = Math.max(1, Math.ceil(length / SHORTCUT_TRIES));
   for (let n = length - 1; n > 0; n -= skip) {
-    if (isWayClear(from, middleOf(way[n], middle))) {
+    if (isWayClear(from, middleOf(way[n], middle), hosted)) {
       out.copy(middle);
       return true;
     }

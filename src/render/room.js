@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { TANK } from '../config.js';
-import { FOOD_DROPS } from '../sim/layout.js';
+import { FOOD_DROPS, PUMP } from '../sim/layout.js';
 import { createCanvas } from '../util/canvas.js';
 import { TAU, easeInOut } from '../util/math.js';
 import { createSceneryRandom } from '../util/random.js';
@@ -306,7 +306,10 @@ function createLamp() {
 function createPump() {
   const pump = new THREE.Group();
   const plastic = finish({ color: 0x15191b, roughness: 0.5 });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.3, 24), plastic);
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(PUMP.radius - 0.02, PUMP.radius, PUMP.length - 0.04, 24),
+    plastic,
+  );
   body.rotation.z = Math.PI / 2;
   body.position.x = 0.17;
   const magnet = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.14, 24), plastic);
@@ -319,7 +322,7 @@ function createPump() {
     ring.position.x = 0.33;
     pump.add(ring);
   }
-  pump.position.set(-halfWidth, 4.2, -1.2);
+  pump.position.set(-halfWidth, PUMP.y, PUMP.z);
   return pump;
 }
 

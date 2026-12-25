@@ -7,8 +7,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TANK } from '../config.js';
 import { frameTank } from '../framing.js';
+import { rockDistance, rockNormal, sandHeight } from '../sim/terrain.js';
 
 const FLY_SECONDS = 1.4;
+/** A viewer who is no farther than this from the view of the whole tank, in tank units, is there. */
+const AT_HOME = 0.05;
 const MAX_PIXEL_RATIO = 2;
 /** The graphics card should have finished a frame in this many milliseconds, to keep up with the screen. */
 const FRAME_BUDGET = 13;
@@ -23,8 +26,14 @@ const WORTHWHILE = 0.1;
 const QUALITY_STEP = 0.15;
 const MIN_QUALITY = 0.55;
 
+/** Inside the tank the eye stays this far from rock and sand: it is no use in there. */
+const EYE_ROOM = 0.12;
+const LOWEST_EYE = 0.25;
+
 const TARGET_MIN = new THREE.Vector3(-TANK.halfWidth + 0.2, 0.3, -TANK.halfDepth + 0.2);
 const TARGET_MAX = new THREE.Vector3(TANK.halfWidth + 0.9, TANK.waterLevel, TANK.halfDepth - 0.2);
+
+const outward = new THREE.Vector3();
 
 export function createCameraRig(canvas, renderer) {
   const camera = new THREE.PerspectiveCamera(38, 1, 0.04, 90);
@@ -69,9 +78,37 @@ export function createCameraRig(canvas, renderer) {
       renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
     }
+    const before = scope();
+    const wasHome = isHome();
     camera.aspect = width / height;
     camera.fov = (Math.atan(frameTank(camera.aspect).slope) * 360) / Math.PI;
     camera.updateProjectionMatrix();
+    if (wasHome) standAt(homeView());
+    else stepBack(before / scope());
+  }
+
+  /** True while the viewer sees the whole tank and has not moved away from there. */
+  function isHome() {
+    const { position, target } = homeView();
+    const away = camera.position.distanceTo(position) + controls.target.distanceTo(target);
+    return away < AT_HOME;
+  }
+
+  /** Half of what the narrower side of the screen shows at a distance of one. */
+  function scope() {
+    return Math.tan((camera.fov * Math.PI) / 360) * Math.min(camera.aspect, 1);
+  }
+
+  function standAt({ position, target }) {
+    flight = null;
+    camera.position.copy(position);
+    controls.target.copy(target);
+  }
+
+  /** On a screen that has been turned, what the viewer was looking at keeps its size. */
+  function stepBack(share) {
+    camera.position.sub(controls.target).multiplyScalar(share).add(controls.target);
+    if (flight) Object.assign(flight, homeView());
   }
 
   function goHome() {
@@ -95,8 +132,19 @@ export function createCameraRig(canvas, renderer) {
       if (flight.progress >= 1) flight = null;
     }
     controls.target.clamp(TARGET_MIN, TARGET_MAX);
-    if (camera.position.y < 0.25) camera.position.y = 0.25;
+    keepEyeClear(camera.position);
     controls.update();
+  }
+
+  /** Moves the eye off the table, and out of the rock and the sand in the tank. */
+  function keepEyeClear(eye) {
+    eye.y = Math.max(eye.y, LOWEST_EYE);
+    const isInTank = Math.abs(eye.x) < TANK.halfWidth && Math.abs(eye.z) < TANK.halfDepth;
+    if (!isInTank || eye.y > TANK.waterLevel) return;
+    eye.y = Math.max(eye.y, sandHeight(eye.x, eye.z) + EYE_ROOM);
+    const room = rockDistance(eye.x, eye.y, eye.z);
+    if (room < EYE_ROOM)
+      eye.addScaledVector(rockNormal(eye.x, eye.y, eye.z, outward), EYE_ROOM - room);
   }
 
   /** Draws on the whole canvas again, after something was drawn on a part of it. */
@@ -141,9 +189,7 @@ export function createCameraRig(canvas, renderer) {
   new ResizeObserver(() => (isOutdated = true)).observe(canvas);
   controls.addEventListener('start', () => (flight = null));
   resize();
-  const home = homeView();
-  camera.position.copy(home.position);
-  controls.target.copy(home.target);
+  standAt(homeView());
   controls.update();
 
   return { camera, controls, update, goHome, fillCanvas, fitTo, watchFrameTime };

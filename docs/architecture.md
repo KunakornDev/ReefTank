@@ -31,7 +31,8 @@ at any frame rate.
   time,           // seconds simulated since load
   step(dt),       // advance; refreshes every animal's view
   feed({ x, z, delay }),  // drop a meal; false if plenty of food is still in the water
-  elapse(hours),  // catch up after the page was closed
+  hasPlenty,      // true while the jar would give nothing
+  elapse(hours),  // catch up after the page was closed or out of sight
   place(id, pose),  // put a fish somewhere: only while the tank opens
   drainEvents(),  // [{ type: 'meal' }]: the automatic feeder turned
   save(),         // plain JSON
@@ -50,7 +51,15 @@ One step, for each animal:
 3. its body follows (`swimming.js` for the fish, `walking.js` for the shrimp
    and the hermit crab);
 4. a fish is slid and turned until its whole body, nose to tail fin, is clear
-   of rock, sand, coral and glass (`bodies.js`).
+   of rock, sand, coral, pump and glass (`bodies.js`).
+
+Then any two animals that touch are parted, fins, bend and tail beat included
+(`crowding.js`). The fish steer by the same measure, so that this is seldom
+needed.
+
+The two that walk have a map of the ground each (`walkways.js`), drawn when the
+tank opens: the footholds they can reach from home and the ways between them.
+A place that is not on the map cannot be reached: a test sends them everywhere.
 
 The rock and the sand are a distance field (`terrain.js`). The simulation
 steers by it and the renderer meshes it, so the two always agree on where the

@@ -8,6 +8,9 @@ export const saturate = (value) => clamp(value, 0, 1);
 
 export const lerp = (a, b, t) => a + (b - a) * t;
 
+/** The length of (x, y, z): many times faster than Math.hypot. */
+export const lengthOf = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+
 export function smoothstep(edge0, edge1, value) {
   const t = saturate((value - edge0) / (edge1 - edge0));
   return t * t * (3 - 2 * t);

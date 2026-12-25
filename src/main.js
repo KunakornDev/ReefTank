@@ -13,6 +13,8 @@ import { createStorage } from './storage.js';
 
 const AUTOSAVE_SECONDS = 15;
 const NAME_SECONDS = 4.5;
+/** How far outside the screen, in pixels, something may be and still be named at its edge. */
+const TAG_REACH = 40;
 /** A cloud save replaces the local one only if it is clearly newer. */
 const NEWER_BY = 60000;
 /** The living tank fades in over the opening picture; index.html says how fast. */
@@ -68,11 +70,18 @@ function showName(target) {
   if (named) tag.textContent = named.sciName;
 }
 
+/** True for a point on the screen, or so little beside it that its tag still makes sense. */
+function isOnScreen([x, y]) {
+  const { innerWidth: width, innerHeight: height } = window;
+  return x > -TAG_REACH && x < width + TAG_REACH && y > -TAG_REACH && y < height + TAG_REACH;
+}
+
 function placeNameTag(now) {
   if (named && now > named.until) named = null;
   const at = named && scene.toScreen(named.anchor);
-  tag.classList.toggle('on', Boolean(at));
-  if (!at) return;
+  const isInSight = Boolean(at) && isOnScreen(at);
+  tag.classList.toggle('on', isInSight);
+  if (!isInSight) return;
   const margin = tag.offsetWidth / 2 + 12;
   const x = Math.min(Math.max(at[0], margin), window.innerWidth - margin);
   const y = Math.max(at[1], 44);
@@ -139,9 +148,18 @@ function frame(now) {
   }
 }
 
+let leftAt = null; // when the page went out of sight
+
 document.addEventListener('visibilitychange', () => {
   previous = performance.now();
-  if (document.hidden) storage.save(life.save());
+  if (document.hidden) {
+    leftAt = Date.now();
+    storage.save(life.save());
+  } else if (leftAt !== null) {
+    // A tab can stay in the background for days: in the tank they have passed as well.
+    life.elapse(hoursSince(leftAt));
+    leftAt = null;
+  }
 });
 window.addEventListener('pagehide', () => storage.save(life.save()));
 

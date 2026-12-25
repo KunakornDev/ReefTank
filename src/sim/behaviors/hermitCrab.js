@@ -3,8 +3,8 @@
  *
  * The slow one that gets everywhere. It sifts the sand at the front for
  * food, climbs the low rocks for a look round, plods past the anemone's rock
- * and round the back of the tank, and every couple of days moves into
- * another of the shells that lie on the sand.
+ * and along the left pane, and every couple of days moves into another of the
+ * shells that lie on the sand.
  */
 
 import { Vector3 } from 'three';
@@ -15,11 +15,12 @@ import {
   HERMIT_LOOKOUTS,
   HERMIT_START,
   isKeptOut,
-  ROUTE_BEHIND_ROCK,
+  ROUTE_ALONG_PANE,
   ROUTE_PAST_ANEMONE,
   SAND_STRIP,
   SHELL_SPOTS,
 } from '../places.js';
+import { canWalkNear } from '../walking.js';
 import { canWalkTo, mayNap, nap } from './shared.js';
 
 /** A waypoint counts as reached this close; at the end of a walk it lingers a few seconds. */
@@ -37,8 +38,8 @@ const SHELL_FITS_FOR = 1.8;
  * in and changes shells out of sight.
  */
 const MOVING = Object.freeze({
-  beside: Object.freeze({ x: 0.17, z: 0.1 }),
-  arrived: 0.16,
+  beside: Object.freeze({ x: 0.22, z: 0.14 }),
+  arrived: 0.05,
   inspectTime: 5,
   swapAfter: 0.6,
   outAfter: 1.2,
@@ -94,11 +95,13 @@ function fromNearerEnd(animal, route) {
   return startsAtFirst ? route : [...route].reverse();
 }
 
-function pickSandSpot(random) {
+function pickSandSpot(animal, random) {
+  const spot = new Vector3();
   for (let attempt = 0; attempt < SIFTING.tries; attempt++) {
     const x = random.range(SAND_STRIP.minX, SAND_STRIP.maxX);
     const z = random.range(SAND_STRIP.minZ, SAND_STRIP.maxZ);
-    if (!isKeptOut(x, z)) return new Vector3(x, HERMIT_START.y, z);
+    spot.set(x, HERMIT_START.y, z);
+    if (!isKeptOut(x, z) && canWalkNear(animal, spot)) return spot;
   }
   return HERMIT_START;
 }
@@ -106,7 +109,7 @@ function pickSandSpot(random) {
 /** Sifts the sand at the front for food, from one spot to the next. */
 function siftSand(animal, world) {
   const route = [];
-  for (let i = 0; i < SIFTING.spots; i++) route.push(pickSandSpot(world.random));
+  for (let i = 0; i < SIFTING.spots; i++) route.push(pickSandSpot(animal, world.random));
   return followRoute(animal, world, 'food', 40, route, true, null, () => nourish(animal, 5));
 }
 
@@ -124,8 +127,8 @@ function walkPastAnemone(animal, world) {
   return followRoute(animal, world, 'explore', 60, route, false);
 }
 
-function walkBehindRock(animal, world) {
-  const route = fromNearerEnd(animal, ROUTE_BEHIND_ROCK);
+function walkAlongPane(animal, world) {
+  const route = fromNearerEnd(animal, ROUTE_ALONG_PANE);
   return followRoute(animal, world, 'explore', 70, route, false);
 }
 
@@ -196,7 +199,7 @@ function plan(animal, world) {
   const options = [
     [siftSand, 3 + hunger],
     [walkPastAnemone, 0.9],
-    [walkBehindRock, 0.7],
+    [walkAlongPane, 0.7],
   ];
   if (Object.keys(HERMIT_LOOKOUTS).length >= CLIMB) options.push([climb, 1 + traits.curious * 1.4]);
   if (wantsNewShell(world.state) && reachableShells().length > 0) options.push([changeShell, 14]);

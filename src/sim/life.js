@@ -13,6 +13,7 @@
  *      (`reflexes.js`); otherwise it carries on with its goal or picks the
  *      next one the way its species does (`goals.js`, `behaviors/`),
  *   3. its body follows (`swimming.js`, `walking.js`).
+ * Then any two that have come to touch are parted (`crowding.js`).
  */
 
 import { CLOCK, TANK } from '../config.js';
@@ -33,6 +34,7 @@ import { grammaHabits } from './behaviors/gramma.js';
 import { hermitCrabHabits } from './behaviors/hermitCrab.js';
 import { shrimpHabits } from './behaviors/shrimp.js';
 import { advanceClock, hoursIn, mealsDueBy, secondsIn } from './clock.js';
+import { createCrowd } from './crowding.js';
 import { createFood } from './food.js';
 import { followRoutine } from './goals.js';
 import { FOOD_DROPS } from './layout.js';
@@ -41,7 +43,7 @@ import { SHELL_SPOTS } from './places.js';
 import { react } from './reflexes.js';
 import { createFreshState, readSave, writeSave } from './save.js';
 import { createCompany } from './social.js';
-import { createSwimmer, steady, swim } from './swimming.js';
+import { createSwimmer, steady, straighten, swim } from './swimming.js';
 import { createWalker, walk } from './walking.js';
 
 /**
@@ -91,9 +93,7 @@ export function createLife(saved) {
 
   const animals = CAST.map((role, index) => {
     const animal = createAnimal(role, index, state.animals[index], HABITS[role.species]);
-    animal.motion = animal.kind.swims
-      ? createSwimmer(role.heading, index)
-      : createWalker(role.heading);
+    animal.motion = animal.kind.swims ? createSwimmer(role.heading, index) : createWalker(animal);
     return animal;
   });
   const [clownFemale, clownMale, gramma, firefish, shrimp, hermit] = animals;
@@ -110,6 +110,7 @@ export function createLife(saved) {
     animals,
     cast: { clownFemale, clownMale, gramma, firefish, shrimp, hermit },
     food,
+    crowd: createCrowd(animals), // who is near whom
     station: { lastVisit: -Infinity, perch: 0 }, // the shrimp's cleaning station
   };
   const keepCompany = createCompany(animals);
@@ -149,6 +150,8 @@ export function createLife(saved) {
     runClock(dt);
     anemone.digest(dt);
     for (const animal of animals) live(animal, dt);
+    world.crowd.keepApart();
+    for (const animal of animals) if (animal.kind.swims) straighten(animal, dt);
     keepOneClownHome(world);
 
     untilSocial -= dt;
@@ -179,6 +182,8 @@ export function createLife(saved) {
     needs.calm = AFTER_ABSENCE.calm;
     memory.meals += mealsMissed;
     fadeScares(animal, secondsIn(hours));
+    animal.carrying = null;
+    animal.quarry = null;
     animal.habits.whileAway?.(animal, hours);
   }
 
@@ -233,6 +238,11 @@ export function createLife(saved) {
       refreshView(fish, 1);
     },
 
+    /** True while so much food is about that the keeper had better wait. */
+    get hasPlenty() {
+      return food.isPlentiful();
+    },
+
     /**
      * The keeper tips the food jar over (x, z).
      *
@@ -256,10 +266,10 @@ export function createLife(saved) {
     },
 
     /**
-     * Catches up after the page was closed: the clock moves on, the feeder
-     * has kept its hours, and everybody is rested and at ease.
+     * Catches up after the page was closed or out of sight: the clock moves
+     * on, the feeder has kept its hours, and everybody is rested and at ease.
      *
-     * @param {number} hours how long the page was closed, in hours
+     * @param {number} hours how long that was, in hours
      */
     elapse(hours) {
       if (!Number.isFinite(hours) || hours < ABSENCE.shortest) return;
@@ -270,6 +280,7 @@ export function createLife(saved) {
       const mealsMissed = due - state.mealsServed;
       state.mealsServed = due;
       anemone.digest(secondsIn(away));
+      food.clear();
       for (const animal of animals) settleAfterAbsence(animal, away, mealsMissed);
     },
 

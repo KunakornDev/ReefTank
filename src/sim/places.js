@@ -9,12 +9,41 @@
 
 import { Vector3 } from 'three';
 import { TANK } from '../config.js';
-import { CORALS } from './layout.js';
+import { lengthOf } from '../util/math.js';
+import { ANEMONE_SPREAD, CORALS, PUMP } from './layout.js';
 import { ANEMONE_SITE, groundHeight } from './terrain.js';
 
 /** A fixed point that nothing may move by accident. */
 function point(x, y, z) {
   return Object.freeze(new Vector3(x, y, z));
+}
+
+/** An oval from the layout, in tank space. */
+function createOval(from, { size, offset }) {
+  const [x, y, z] = offset;
+  const [a, b, c] = size;
+  return Object.freeze({
+    center: point(from.x + x, from.y + y, from.z + z),
+    a,
+    b,
+    c,
+    longest: Math.max(a, b, c),
+    shortest: Math.min(a, b, c),
+  });
+}
+
+/**
+ * About how far a point is from an oval; negative inside. If it is farther
+ * away than `enough`, that is what it returns, mostly without much work.
+ */
+export function ovalDistance({ center, a, b, c, longest, shortest }, x, y, z, enough) {
+  const dx = x - center.x;
+  const dy = y - center.y;
+  const dz = z - center.z;
+  if (lengthOf(dx, dy, dz) - longest >= enough) return enough;
+  const share = lengthOf(dx / a, dy / b, dz / c);
+  const slope = lengthOf(dx / (a * a), dy / (b * b), dz / (c * c));
+  return slope > 1e-6 ? Math.min((share * (share - 1)) / slope, enough) : -shortest;
 }
 
 /** The middle of the anemone's crown of tentacles, where the clownfish hover. */
@@ -40,10 +69,19 @@ export const WALK_LIMIT = Object.freeze({
   z: TANK.halfDepth - WALL_MARGIN,
 });
 
-/** Circles on the floor plan that walkers stay out of: the corals and the anemone. */
+/** Where the three spare shells lie on the sand, and how near to one a walker may tread. */
+export const SHELL_SPOTS = Object.freeze([
+  onGround(-0.95, 1.45),
+  onGround(0.55, 1.5),
+  onGround(1.75, 1.05),
+]);
+const SHELL_BERTH = 0.24;
+
+/** Circles on the floor plan that walkers stay out of: the corals, the anemone and the shells. */
 const KEEP_OUTS = Object.freeze([
   ...CORALS.map((coral) => Object.freeze({ x: coral.x, z: coral.z, radius: coral.keepOut })),
   Object.freeze({ x: ANEMONE_SITE.x, z: ANEMONE_SITE.z, radius: ANEMONE_RADIUS }),
+  ...SHELL_SPOTS.map(({ x, z }) => Object.freeze({ x, z, radius: SHELL_BERTH })),
 ]);
 
 /** True where a walker may not stand. */
@@ -54,30 +92,47 @@ export function isKeptOut(x, z) {
   return false;
 }
 
-/**
- * The corals as swimmers meet them: a ball of the keep-out radius sitting on
- * the ground where the coral grows.
- */
+/** The corals as swimmers and flakes of food meet them: the ovals that they are drawn in. */
 export const CORAL_HEADS = Object.freeze(
-  CORALS.map((coral) => {
-    const base = groundHeight(coral.x, coral.z, coral.fromY ?? 4);
-    return Object.freeze({
-      center: point(coral.x, base + coral.keepOut, coral.z),
-      radius: coral.keepOut,
-    });
-  }),
+  CORALS.map(({ x, z, fromY = 4, keepOut, spread }) =>
+    createOval(point(x, groundHeight(x, z, fromY) + keepOut, z), spread),
+  ),
 );
+const ANEMONE_OVAL = createOval(ANEMONE_CROWN, ANEMONE_SPREAD);
+
+/** Distance to the nearest coral; negative inside it. */
+export function coralDistance(x, y, z) {
+  let distance = Infinity;
+  for (let i = 0; i < CORAL_HEADS.length; i++) {
+    distance = ovalDistance(CORAL_HEADS[i], x, y, z, distance);
+  }
+  return distance;
+}
+
+/** Distance to the anemone, tentacles and all. */
+export function anemoneDistance(x, y, z) {
+  const { x: cx, y: cy, z: cz } = ANEMONE_CROWN;
+  const toBall = lengthOf(x - cx, y - cy, z - cz) - ANEMONE_RADIUS;
+  return ovalDistance(ANEMONE_OVAL, x, y, z, toBall);
+}
+
+/** Distance to the circulation pump, a short cylinder on the left pane. */
+export function pumpDistance(x, y, z) {
+  const ahead = x + TANK.halfWidth - PUMP.length;
+  const aside = lengthOf(0, y - PUMP.y, z - PUMP.z) - PUMP.radius;
+  return ahead > 0 && aside > 0 ? lengthOf(ahead, aside, 0) : Math.max(ahead, aside);
+}
 
 /** A point on the first surface found below `fromY`. */
 function onGround(x, z, fromY) {
   return point(x, groundHeight(x, z, fromY), z);
 }
 
-/** Named spots on the ground, minus any that a coral has grown over. */
+/** Named spots on the ground (x, z, the height to search from), minus any that a coral has grown over. */
 function groundSpots(spots) {
   const clear = {};
-  for (const [id, [x, z]] of Object.entries(spots)) {
-    if (!isKeptOut(x, z)) clear[id] = Object.freeze({ position: onGround(x, z) });
+  for (const [id, [x, z, fromY]] of Object.entries(spots)) {
+    if (!isKeptOut(x, z)) clear[id] = Object.freeze({ position: onGround(x, z, fromY) });
   }
   return Object.freeze(clear);
 }
@@ -131,7 +186,7 @@ export function clientSpot(length, out) {
  * The shrimp's resting place: under the ledge where the upper pillar
  * overhangs the shelf. The height is searched from below the overhang.
  */
-export const SHRIMP_REST = onGround(-1.46, -0.23, 2.55);
+export const SHRIMP_REST = onGround(-1.42, -0.2, 2.55);
 
 /** Patches of rock on the shelf where the shrimp picks for scraps. */
 export const SHRIMP_PATCHES = groundSpots({
@@ -149,35 +204,31 @@ export const HERMIT_START = onGround(0.3, 1.35);
 /** The strip of open sand at the front where the hermit crab sifts for food. */
 export const SAND_STRIP = Object.freeze({ minX: -1.9, maxX: 0.85, minZ: 1, maxZ: 1.65 });
 
-/** Low rocks that the hermit crab likes to climb. */
+/**
+ * Where the hermit crab likes to look round: up on the front stone, in the cave
+ * under the shelf and at the foot of the rocks. All else is too steep for it.
+ */
 export const HERMIT_LOOKOUTS = groundSpots({
-  'left-foot': [-1.1, 0.55],
-  'left-shoulder': [-1.3, 0.3],
-  'front-stone': [-0.35, 0.95],
-  'right-foot': [0.35, 0.3],
-  'right-step': [0.6, 0.25],
-  'anemone-rock': [0.56, 0.06],
+  'left-foot': [-0.5, 0.7],
+  'left-shoulder': [-0.4, 0.2, 1.2], // in the cave
+  'front-stone': [-0.25, 1],
+  'right-foot': [0.3, 0.75],
+  'right-step': [0.8, 0.85],
+  'anemone-rock': [0.1, 0.2, 1.2], // at the back of the cave
 });
 
 /** The hermit crab's walk along the sand in front of the anemone's rock. */
 export const ROUTE_PAST_ANEMONE = groundRoute([
   [0.2, 0.95],
   [0.95, 0.95],
-  [1.7, 0.95],
+  [1.4, 0.95],
 ]);
 
-/** The hermit crab's walk along the left pane to the back of the tank. */
-export const ROUTE_BEHIND_ROCK = groundRoute([
+/** The hermit crab's walk along the left pane, as far as the rock lets it through. */
+export const ROUTE_ALONG_PANE = groundRoute([
   [-2.2, 1],
-  [-2.22, -0.4],
-  [-1.9, -1.6],
-]);
-
-/** Where the three spare shells lie on the sand. */
-export const SHELL_SPOTS = Object.freeze([
-  onGround(-0.95, 1.45),
-  onGround(0.55, 1.5),
-  onGround(1.75, 1.05),
+  [-2.2, 0.4],
+  [-2.15, -0.2],
 ]);
 
 /** The ids of the places each species can grow fond of. */

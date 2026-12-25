@@ -85,10 +85,8 @@ export async function createScene(canvas, getLife, on) {
 
   function feedFromBottle() {
     if (bottle.busy) return;
-    bottle.pour(() => {
-      const fed = on.feed({ ...FOOD_DROPS.bottle, delay: FLAKE_AIR_TIME });
-      if (!fed) bottle.refuse();
-    });
+    if (getLife().hasPlenty) bottle.refuse();
+    else bottle.pour(() => on.feed({ ...FOOD_DROPS.bottle, delay: FLAKE_AIR_TIME }));
   }
 
   createPicker({
@@ -112,6 +110,11 @@ export async function createScene(canvas, getLife, on) {
   const keepShadows = () => shadows.keep([...cast.objects, bottle.object], rig.camera);
   await warmUp.finish(keepShadows);
 
+  // A phone may take the graphics card away from a page in the background. When it gives it
+  // back three.js brings everything in again, except for the shadows that were kept.
+  let shadowsAreLost = false;
+  canvas.addEventListener('webglcontextrestored', () => (shadowsAreLost = true));
+
   return {
     /** Internals, for tests and tinkering only. */
     debug: { renderer, scene, camera: rig.camera, controls: rig.controls },
@@ -128,13 +131,17 @@ export async function createScene(canvas, getLife, on) {
       water.update(dt);
       room.update(dt);
       bottle.update(dt);
-      if (cast.update(life, dt)) keepShadows();
+      if (cast.update(life, dt) || shadowsAreLost) {
+        shadowsAreLost = false;
+        keepShadows();
+      }
       anemone.update(dt, life);
       flakes.update(life.foods, flakeSource);
       rig.update(dt);
       rig.watchFrameTime(passed);
-      // Nothing here moves so fast that its shadow must be drawn afresh in every frame.
-      renderer.shadowMap.needsUpdate = frames++ % 2 === 0;
+      // Nothing here moves so fast that its shadow must be drawn afresh in every frame;
+      // but if `keepShadows` has asked for it, this one cannot do without.
+      if (frames++ % 2 === 0) renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, rig.camera);
     },
 

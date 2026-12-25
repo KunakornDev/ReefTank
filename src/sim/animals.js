@@ -18,6 +18,8 @@ import { ANEMONE_CROWN, BURROW, CAVES, HERMIT_START, STATION } from './places.js
  * `stride` tank units per second, can step up `stepUp` at a time, turn at up
  * to `turnRate` radians per second, and need `girth` of open water round a
  * body carried at the height `carriage`; one that `lurches` heaves a shell along.
+ * Their `spine` is a few points from tail to head: how far ahead of the middle,
+ * in body lengths, and how high above the ground.
  */
 export const SPECIES = Object.freeze({
   clown: Object.freeze({ swims: true, hosted: true, cruise: 0.95, fleePace: 3.6, tilt: 0 }),
@@ -31,6 +33,12 @@ export const SPECIES = Object.freeze({
     turnRate: 2.4,
     carriage: 0.09,
     girth: 0.05,
+    spine: Object.freeze([
+      [-0.72, 0.045],
+      [-0.55, 0.05],
+      [-0.3, 0.06],
+      [0.35, 0.1],
+    ]),
     lurches: false,
   }),
   hermit: Object.freeze({
@@ -41,6 +49,11 @@ export const SPECIES = Object.freeze({
     turnRate: 1.5,
     carriage: 0.12,
     girth: 0.085,
+    spine: Object.freeze([
+      [-0.9, 0.11],
+      [-0.4, 0.07],
+      [0.3, 0.07],
+    ]),
     lurches: true,
   }),
 });
@@ -78,7 +91,7 @@ export const CAST = Object.freeze([
     0.8,
     { bold: 0.82, curious: 0.45, social: 0.6, active: 0.55 },
     90,
-    offset(ANEMONE_CROWN, 0.12, 0.2, 0.15),
+    offset(ANEMONE_CROWN, 0.3, 0.2, 0.05),
     0.4,
   ),
   member(
@@ -87,7 +100,7 @@ export const CAST = Object.freeze([
     0.59,
     { bold: 0.5, curious: 0.75, social: 0.85, active: 0.8 },
     58,
-    offset(ANEMONE_CROWN, -0.15, 0.26, 0.2),
+    offset(ANEMONE_CROWN, -0.35, 0.26, 0.3),
     -0.5,
   ),
   member(

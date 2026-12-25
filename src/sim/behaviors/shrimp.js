@@ -114,7 +114,7 @@ function forage(animal, world) {
 function napUnderLedge(animal, world) {
   const settle = (intent) => {
     intent.aim.copy(SHRIMP_REST);
-    intent.pace = isNearOnGround(animal, BED_REACH) ? 0 : 0.6;
+    intent.pace = isNearOnGround(animal, PERCH.arrived) ? 0 : 0.6;
   };
   return nap(animal, world, settle, BED_REACH);
 }

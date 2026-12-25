@@ -10,7 +10,7 @@
 
 import { Vector3 } from 'three';
 import { scareAt, fondnessOf } from './memory.js';
-import { ANEMONE_CROWN, ANEMONE_RADIUS, CORAL_HEADS } from './places.js';
+import { anemoneDistance, coralDistance } from './places.js';
 import { rockDistance } from './terrain.js';
 
 /** What a goal's `run` returns when it has nothing left to do. */
@@ -61,7 +61,10 @@ export function createGoal(kind, seconds, run, finish = null) {
 
 /** One step of the animal's routine: carry on with the goal, or pick the next. */
 export function followRoutine(animal, world, dt) {
-  if (!animal.goal) animal.goal = animal.habits.plan(animal, world);
+  if (!animal.goal) {
+    animal.goal = animal.habits.plan(animal, world);
+    animal.blocked = false; // whatever barred the way to the last one
+  }
   const { goal } = animal;
 
   animal.activity = goal.kind;
@@ -177,13 +180,9 @@ function isOpenWater(animal, point) {
   if (Math.abs(point.x) > OPEN_WATER.maxX || Math.abs(point.z) > OPEN_WATER.maxZ) return false;
   if (rockDistance(point.x, point.y, point.z) < OPEN_WATER.rockClearance) return false;
 
-  const anemoneBerth = ANEMONE_RADIUS + OPEN_WATER.anemoneClearance;
-  if (!animal.kind.hosted && point.distanceTo(ANEMONE_CROWN) < anemoneBerth) return false;
-
-  for (const head of CORAL_HEADS) {
-    if (point.distanceTo(head.center) < head.radius + OPEN_WATER.coralClearance) return false;
-  }
-  return true;
+  if (coralDistance(point.x, point.y, point.z) < OPEN_WATER.coralClearance) return false;
+  const toAnemone = anemoneDistance(point.x, point.y, point.z);
+  return animal.kind.hosted || toAnemone > OPEN_WATER.anemoneClearance;
 }
 
 /**

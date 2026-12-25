@@ -34,19 +34,24 @@ import {
   waitForMeal,
 } from './shared.js';
 
-/** Where each of the pair sleeps and hides, measured from the middle of the crown. */
+/** Where each of the pair sleeps and hides, measured from the middle of the crown: side by side. */
 const BED = Object.freeze({
-  female: Object.freeze(new Vector3(0.08, 0.06, -0.04)),
-  male: Object.freeze(new Vector3(-0.14, 0.1, 0.1)),
+  female: Object.freeze(new Vector3(0.2, 0.1, -0.12)),
+  male: Object.freeze(new Vector3(-0.28, 0.16, 0.24)),
 });
 /** The part of the crown they weave through: half widths, and the heights above the middle. */
-const CROWN = Object.freeze({ halfX: 0.3, minY: 0.05, maxY: 0.3, minZ: -0.22, maxZ: 0.34 });
+const CROWN = Object.freeze({ halfX: 0.42, minY: 0.05, maxY: 0.3, minZ: -0.32, maxZ: 0.44 });
+/** A spot in the crown should be this far from the mate and from its bed; the best of a few will do. */
+const ELBOW_ROOM = 0.62;
+const SPOT_TRIES = 6;
 /** The patrol: a ring round the anemone, a little above it, rising and falling. */
 const PATROL = Object.freeze({ radius: 0.68, height: 0.42, swell: 0.16, turnRate: 0.6 });
 /** Home activities stay within this distance of the middle of the crown. */
 const TETHER = 0.8;
 /** Keeping the mate company: to one side of it, a little behind and above. */
-const FLANK = Object.freeze({ aside: 0.3, behind: 0.12, above: 0.08 });
+const FLANK = Object.freeze({ aside: 0.42, behind: 0.12, above: 0.08 });
+/** The male quivers this far from the middle of the female, at her flank. */
+const QUIVER = Object.freeze({ aside: 0.46, above: 0.02 });
 /** Coming home ends this close to the point above the crown. */
 const HOME_AGAIN = 0.7;
 const ABOVE_CROWN = Object.freeze(new Vector3(0, 0.35, 0).add(ANEMONE_CROWN));
@@ -59,6 +64,9 @@ const GUARD_RADIUS = Object.freeze({ swimmer: 1, walker: 0.85 });
 const CHARGE_CHANCE = Object.freeze({ swimmer: 0.4, walker: 0.05 });
 const TEMPER = Object.freeze({ female: 1.2, male: 0.7 });
 const CHASE_TIME = 1.8;
+
+const fromMate = new Vector3();
+const spotTried = new Vector3();
 
 const isFemale = (animal, world) => animal === world.cast.clownFemale;
 const mateOf = (animal, world) =>
@@ -103,6 +111,28 @@ function tetherToHome(point) {
   point.sub(ANEMONE_CROWN).clampLength(0, TETHER).add(ANEMONE_CROWN);
 }
 
+/** Picks a spot in the crown where the mate is not, measured from its middle, into `out`. */
+function pickSpotInCrown(animal, world, lift, out) {
+  const { random } = world;
+  const mate = mateOf(animal, world);
+  let most = -Infinity;
+
+  for (let attempt = 0; attempt < SPOT_TRIES && most < ELBOW_ROOM; attempt++) {
+    spotTried.set(
+      random.range(-CROWN.halfX, CROWN.halfX),
+      random.range(CROWN.minY, CROWN.maxY) + lift,
+      random.range(CROWN.minZ, CROWN.maxZ),
+    );
+    fromMate.copy(ANEMONE_CROWN).add(spotTried).sub(mate.position);
+    const room = isNapping(mate)
+      ? Math.min(fromMate.length(), spotTried.distanceTo(bedOf(mate, world)))
+      : fromMate.length();
+    if (room <= most) continue;
+    most = room;
+    out.copy(spotTried);
+  }
+}
+
 /** Weaves through the tentacles: a new spot in the crown every couple of seconds. */
 function nestle(animal, world) {
   const { random } = world;
@@ -119,11 +149,7 @@ function nestle(animal, world) {
     untilNextSpot -= dt;
     if (untilNextSpot > 0 && !isNear(animal, 0.1)) return;
     untilNextSpot = random.range(1.2, 3);
-    spot.set(
-      random.range(-CROWN.halfX, CROWN.halfX),
-      random.range(CROWN.minY, CROWN.maxY) + lift,
-      random.range(CROWN.minZ, CROWN.maxZ),
-    );
+    pickSpotInCrown(animal, world, lift, spot);
   });
 }
 
@@ -170,6 +196,10 @@ function swimTogether(animal, world) {
 /** The male's quiver: a shiver of the whole body beside the female. */
 function quiver(animal, world) {
   const mate = mateOf(animal, world);
+  // At whichever flank he is on already.
+  fromMate.copy(animal.position).sub(mate.position);
+  const isOnLeft = fromMate.x * mate.forward.z - fromMate.z * mate.forward.x > 0;
+  const side = isOnLeft ? QUIVER.aside : -QUIVER.aside;
 
   return createGoal(
     'social',
@@ -177,9 +207,9 @@ function quiver(animal, world) {
     () => {
       const { intent } = animal;
       intent.aim.copy(mate.position);
-      intent.aim.x += 0.38;
-      intent.aim.y += 0.02;
-      intent.aim.z += 0.18;
+      intent.aim.x += mate.forward.z * side;
+      intent.aim.y += QUIVER.above;
+      intent.aim.z -= mate.forward.x * side;
       tetherToHome(intent.aim);
       intent.pace = 0.7;
       if (!isNear(animal, 0.35)) return;
