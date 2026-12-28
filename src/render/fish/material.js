@@ -7,6 +7,23 @@ import * as THREE from 'three';
 import { shadowless } from '../shaders.js';
 import { submerge } from '../water.js';
 
+const PAINTED_SKIN = {
+  normalScale: new THREE.Vector2(0.8, 0.8),
+  roughness: 0.5,
+  clearcoat: 0.3,
+  clearcoatRoughness: 0.35,
+  side: THREE.DoubleSide,
+};
+
+/** The body comes first in the mesh, so the clear edges of the fins always have it behind them. */
+const WET_SKIN = {
+  color: 0xe2e2e2, // under this lamp full white would burn out
+  roughness: 0.46,
+  specularIntensity: 0.55,
+  transparent: true,
+  alphaTest: 0.04,
+};
+
 const VERTEX_HEAD = /* glsl */ `
   uniform float uBeat;        // phase of the tail beat
   uniform float uStroke;      // strength of the beat, 0 gliding .. 1 pushing
@@ -52,6 +69,16 @@ const VERTEX = /* glsl */ `
   float reach = aFin.x;
   vFin = kind > 0.5 ? smoothstep(0.0, 0.06, reach) : 0.0;
 
+  #ifdef SCULPTED
+  if (kind < 0.5) {
+    // Body: the mesh says how far each point goes with the gill cover and the lower jaw.
+    float s = 0.5 - position.z;
+    transformed.x += sign(position.x) * aFin.x * 0.0075 * (0.5 + 0.5 * sin(uBreath));
+    float gape = aFin.y * (0.5 + 0.5 * sin(uBreath + 1.3));
+    transformed.y -= 0.0060 * gape;
+    transformed.z -= 0.0025 * gape;
+  } else
+  #endif
   if (kind < 0.5) {
     // Body: the gill covers pump and the jaw works with each breath.
     float s = 0.5 - position.z;
@@ -61,7 +88,12 @@ const VERTEX = /* glsl */ `
     transformed.y -= 0.013 * jaw * (0.5 + 0.5 * sin(uBreath + 1.3));
   } else if (kind < 3.5) {
     // Dorsal and anal fins fold back against the body, and ripple when raised.
-    float raised = kind < 1.5 ? uErect.x : (kind < 2.5 ? uErect.y : uErect.z);
+    #ifdef SCULPTED // one dorsal fin, spiny in front and soft behind
+      float dorsal = mix(uErect.x, uErect.y, smoothstep(0.38, 0.62, aFin.y));
+      float raised = kind < 1.5 ? dorsal : uErect.z;
+    #else
+      float raised = kind < 1.5 ? uErect.x : (kind < 2.5 ? uErect.y : uErect.z);
+    #endif
     transformed.yz = aBase.yz + turned(transformed.yz - aBase.yz, -aFin.w * (1.0 - raised) * 0.95);
     transformed.x += reach * 0.16 * raised * sin(uFinWave - aFin.y * 9.0);
   } else if (kind < 4.5) {
@@ -91,6 +123,23 @@ const EMISSIVE = /* glsl */ `
   totalEmissiveRadiance += diffuseColor.rgb * (0.08 + 0.1 * vFin) * uLight;
 `;
 
+/**
+ * The modelled fish. Water takes most of the shine off a fish, and its flesh
+ * and fins let light through: what falls on the back wells up in the flanks,
+ * and a fin with the lamp behind it glows.
+ */
+const LIVING_TISSUE = /* glsl */ `
+  {
+    vec3 pigment = diffuseColor.rgb;
+    float facing = saturate(dot(normal, normalize(vViewPosition)));
+    float rim = pow(1.0 - facing, 2.5);
+    float fromAbove = 0.5 + 0.5 * vFacingUp;
+    float inBody = 0.05 + 0.07 * fromAbove + 0.12 * rim;
+    float inFin = 0.26;
+    totalEmissiveRadiance += pigment * mix(inBody, inFin, vFin) * uLight;
+  }
+`;
+
 /** A material for one fish. Textures are shared; the uniforms are its own. */
 export function createFishMaterial(skin, anatomy) {
   const { swim, head } = anatomy;
@@ -107,19 +156,17 @@ export function createFishMaterial(skin, anatomy) {
     uHead: { value: new THREE.Vector2(head.gillStation, head.mouth[0][1]) },
   };
 
+  const { isSculpted } = anatomy;
   const material = new THREE.MeshPhysicalMaterial({
     map: skin.map,
     normalMap: skin.normalMap,
-    normalScale: new THREE.Vector2(0.8, 0.8),
-    roughness: 0.5,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.35,
-    side: THREE.DoubleSide,
+    ...(isSculpted ? WET_SKIN : PAINTED_SKIN),
   });
+  if (isSculpted) material.defines.SCULPTED = '';
 
   shadowless(
     submerge(material, {
-      key: 'fish',
+      key: isSculpted ? 'fish-sculpted' : 'fish',
       uniforms,
       vertexHead: VERTEX_HEAD,
       vertexNormal: VERTEX_NORMAL,
@@ -127,7 +174,7 @@ export function createFishMaterial(skin, anatomy) {
       keepInsideTank: true, // a fin against glass or rock folds flat, it does not go through
       keepOutOfRock: true,
       fragmentHead: 'varying float vFin;',
-      emissive: EMISSIVE,
+      emissive: isSculpted ? LIVING_TISSUE : EMISSIVE,
     }),
   );
   return { material, uniforms };

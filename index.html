@@ -14,14 +14,14 @@
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐠</text></svg>"
     />
     <!-- The living tank: fetched at once, but behind the photograph in the queue. -->
-    <link rel="modulepreload" href="dist/reef.js?v=0d853291" fetchpriority="low" />
+    <link rel="modulepreload" href="dist/reef.js?v=76c1fa29" fetchpriority="low" />
     <style>
       @font-face {
         font-family: Literata;
         font-style: italic;
         font-weight: 500;
         font-display: swap;
-        src: url('assets/literata-italic.woff2?v=0d853291') format('woff2');
+        src: url('assets/literata-italic.woff2?v=76c1fa29') format('woff2');
       }
 
       html,
@@ -124,10 +124,10 @@
   </head>
   <body>
     <picture>
-      <source media="(min-aspect-ratio: 1/1)" srcset="assets/tank-wide.webp?v=0d853291" />
-      <source media="(min-aspect-ratio: 4/5)" srcset="assets/tank-square.webp?v=0d853291" />
-      <source media="(min-aspect-ratio: 5/8)" srcset="assets/tank-card.webp?v=0d853291" />
-      <img id="still" src="assets/tank-tall.webp?v=0d853291" alt="" fetchpriority="high" />
+      <source media="(min-aspect-ratio: 1/1)" srcset="assets/tank-wide.webp?v=76c1fa29" />
+      <source media="(min-aspect-ratio: 4/5)" srcset="assets/tank-square.webp?v=76c1fa29" />
+      <source media="(min-aspect-ratio: 5/8)" srcset="assets/tank-card.webp?v=76c1fa29" />
+      <img id="still" src="assets/tank-tall.webp?v=76c1fa29" alt="" fetchpriority="high" />
     </picture>
     <canvas id="picture"></canvas>
     <canvas
@@ -141,7 +141,7 @@
       // Sets the photograph in motion (src/opening/picture.js). A worker draws it, so that
       // nothing the page is busy with can hold it up.
       (() => {
-        const script = new URL('dist/opening.js?v=0d853291', document.baseURI);
+        const script = new URL('dist/opening.js?v=76c1fa29', document.baseURI);
         const startedAt = performance.timeOrigin + performance.now();
         const screen = () => ({
           width: document.body.clientWidth,
@@ -194,7 +194,7 @@
       })();
     </script>
     <script type="module">
-      import('./dist/reef.js?v=0d853291').catch((error) => {
+      import('./dist/reef.js?v=76c1fa29').catch((error) => {
         console.error(error);
         const trouble = document.createElement('p');
         trouble.id = 'trouble';

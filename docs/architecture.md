@@ -99,7 +99,8 @@ scene.add(part.object);
 part.update(view, dt); // once a frame; the part places and poses itself
 ```
 
-- **Fish** (`render/fish/`) are one lofted body with ray-built fins in a single
+- **The clownfish** were modelled in Blender: see below.
+- **The other fish** (`render/fish/`) are one lofted body with ray-built fins in a single
   mesh. A side-view painting gives colour and relief; the vertex shader swims
   the body, folds and ripples the fins, rows the pectorals and breathes.
 - **Shrimp and hermit crab** (`render/crustaceans/`) are jointed: legs reach
@@ -162,6 +163,28 @@ shade, and writes `assets/rock.bin`. The surface may sink up to 0.06 into the
 plain shape but rise no more than 0.022 above it, so what the simulation steers
 by still holds. Run it again after any change to `src/sim/terrain.js`, then take
 the opening pictures again. The paint is still put on in `render/rockwork.js`.
+
+## The clownfish
+
+`python3 tools/fish/build.py` models them in Blender, after photographs of
+living ones, and writes the mesh and its two pictures to `assets/clown*`:
+
+- `tools/fish/shape.py` is the form: the body with its lips, gill covers, eye
+  sockets, lateral line and some thousands of overlapping scales, and the fins, ray by
+  ray, each splitting in two and again towards the edge.
+- `tools/fish/skin.py` is the colour, and how solid each spot of a fin is.
+- `tools/fish/build.py` makes a fine model (3 million points) and a light one
+  (16,000), and keeps the difference as a map of normals. With `--blend file`
+  it also saves the fish as a scene to open and render in Blender.
+
+`render/fish/sculpted.js` reads them. The mesh has the same attributes as those
+from `geometry.js`, so the same shader swims it; what is particular to it stands
+behind `#ifdef SCULPTED` in `material.js`. The body comes first in the mesh and
+the fins after it, so that what lies behind their clear edges is already drawn.
+The male is the female mirrored: no fish has the same pattern on both flanks, so
+they do not look alike.
+
+After a change, take the opening pictures again.
 
 ## Opening
 

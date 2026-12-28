@@ -25,38 +25,18 @@ export const FISH_SPECIES = Object.freeze({
 
 /** Geometry and textures are built once per species and shared. */
 const shared = new Map();
-/** Skins that were baked in Blender (tools/fish/), by species. */
-const baked = new Map();
 
-/**
- * Gives a species the pictures that Blender made of its skin, in place of the
- * ones painted here. Call it before the first fish of that species is built.
- *
- * @param {HTMLImageElement} colour
- * @param {HTMLImageElement} relief  a tangent-space normal map
- */
-export function useBakedSkin(name, colour, relief) {
-  baked.set(name, { colour, relief });
+/** Hands over what `loadClownfish` has read. Call it before the first clownfish is made. */
+export function useSculpted(name, parts) {
+  shared.set(name, parts);
 }
 
 function sharedParts(name) {
   if (!shared.has(name)) {
     const anatomy = FISH_SPECIES[name];
-    const skin = baked.has(name) ? bakedSkin(baked.get(name)) : createSkin(anatomy);
-    shared.set(name, { geometry: buildFishGeometry(anatomy), skin });
+    shared.set(name, { geometry: buildFishGeometry(anatomy), skin: createSkin(anatomy) });
   }
   return shared.get(name);
-}
-
-function bakedSkin({ colour, relief }) {
-  const map = new THREE.Texture(colour);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const normalMap = new THREE.Texture(relief);
-  for (const texture of [map, normalMap]) {
-    texture.anisotropy = 4;
-    texture.needsUpdate = true;
-  }
-  return { map, normalMap };
 }
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -73,9 +53,12 @@ const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /**
  * @param {'clown' | 'gramma' | 'firefish'} name
- * @param {{ length: number }} options  nose-to-tail length in tank units
+ * @param {object} options
+ * @param {number} options.length       nose-to-tail length in tank units
+ * @param {boolean} [options.isMirrored]  left and right change places, so that a pair is not two of a kind
  */
-export function createFish(name, { length }) {
+export function createFish(name, { length, isMirrored = false }) {
+  const hand = isMirrored ? -1 : 1;
   const anatomy = FISH_SPECIES[name];
   const { swim } = anatomy;
   const { geometry, skin } = sharedParts(name);
@@ -89,6 +72,7 @@ export function createFish(name, { length }) {
   const object = new THREE.Group();
   object.add(body, ...eyes.meshes);
   object.scale.setScalar(length / anatomy.totalLength);
+  object.scale.x *= hand;
 
   // Each fish starts out of step with the others.
   const pose = {
@@ -132,7 +116,8 @@ export function createFish(name, { length }) {
     pose.beat += TAU * beatRate * dt;
     uniforms.uBeat.value = pose.beat;
     uniforms.uStroke.value = pose.stroke;
-    uniforms.uCurl.value = clamp(pose.turn * 0.4, -1, 1);
+    const bend = pose.turn * hand; // as the mesh sees it
+    uniforms.uCurl.value = clamp(bend * 0.4, -1, 1);
     uniforms.uTailSpread.value = 0.72 + 0.36 * pose.stroke;
 
     // Pectoral fins: they scull in turn to hold station, tuck in at speed,
@@ -140,11 +125,9 @@ export function createFish(name, { length }) {
     pose.row += TAU * swim.rowRate * (0.6 + 0.8 * hover) * dt;
     const rest = 0.1 + 0.32 * hover + 0.5 * pose.braking;
     const sweep = 0.16 + 0.44 * hover;
-    const left = rest + sweep * (0.5 + 0.5 * Math.sin(pose.row)) + Math.max(0, -pose.turn) * 0.15;
+    const left = rest + sweep * (0.5 + 0.5 * Math.sin(pose.row)) + Math.max(0, -bend) * 0.15;
     const right =
-      rest +
-      sweep * (0.5 + 0.5 * Math.sin(pose.row + Math.PI * 0.9)) +
-      Math.max(0, pose.turn) * 0.15;
+      rest + sweep * (0.5 + 0.5 * Math.sin(pose.row + Math.PI * 0.9)) + Math.max(0, bend) * 0.15;
     const row = uniforms.uRow.value;
     const trail = damp(9, dt);
     row.z += (row.x - row.z) * trail;
@@ -198,7 +181,7 @@ export function createFish(name, { length }) {
     scratch.target.multiply(scratch.twist.setFromAxisAngle(FORWARD_AXIS, roll));
 
     if (swim.waddle) {
-      const waddle = Math.sin(pose.beat) * swim.waddle * (0.4 + 0.6 * pose.stroke);
+      const waddle = Math.sin(pose.beat) * hand * swim.waddle * (0.4 + 0.6 * pose.stroke);
       scratch.target.multiply(scratch.twist.setFromAxisAngle(WORLD_UP, waddle));
     }
 

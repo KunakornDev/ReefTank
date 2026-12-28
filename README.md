@@ -94,14 +94,15 @@ src/
     rockwork.js        live rock and sand, meshed from the terrain
     anemone.js         the bubble-tip anemone
     garden/            corals and algae
-    fish/              one mesh builder for all fish, one file per species
+    fish/              one mesh builder for the fish, one file per species; the clownfish from Blender
     crustaceans/       the shrimp, the hermit crab and its shells
     bottle.js          the jar of food
     ...                lighting, camera, tap-to-name, flakes
   util/                maths, noise, seeded random
 dev/                   a stage for looking at one part at a time
 docs/                  how the two halves fit together
-tools/                 the build, headless screenshots, the opening pictures, a page check
+tools/                 the build, headless screenshots, the opening pictures, a page check,
+                       and the Blender scripts that model the rock and the clownfish
 test/                  tests of the simulation and of the opening
 ```
 

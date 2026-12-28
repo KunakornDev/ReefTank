@@ -23,7 +23,7 @@ function createPart(animal) {
   const options = { length: animal.length };
   if (animal.species === 'shrimp') return createShrimp(options);
   if (animal.species === 'hermit') return createHermitCrab(options);
-  return createFish(animal.species, options);
+  return createFish(animal.species, { ...options, isMirrored: animal.id === 'clown-male' });
 }
 
 export function createCast(scene) {

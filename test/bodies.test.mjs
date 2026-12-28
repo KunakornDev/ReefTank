@@ -5,11 +5,13 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { TANK } from '../src/config.js';
 import { createBody } from '../src/render/fish/anatomy.js';
 import { buildFishGeometry, FIN } from '../src/render/fish/geometry.js';
+import { readMesh } from '../src/render/fish/sculpted.js';
 import { clownfish } from '../src/render/fish/species/clownfish.js';
 import { firefish } from '../src/render/fish/species/firefish.js';
 import { royalGramma } from '../src/render/fish/species/royalGramma.js';
@@ -19,22 +21,29 @@ import { rockDistance } from '../src/sim/terrain.js';
 const ANATOMY = { clown: clownfish, gramma: royalGramma, firefish };
 const STEP = 1 / 30;
 const DAY = 1440;
-/** Steps between two looks, and how many of a body's vertices are looked at: one in so many. */
+/** Steps between two looks, and about how many of a body's vertices are looked at. */
 const LOOK_EVERY = 15;
-const VERTEX_EVERY = 7;
+const VERTICES = 300;
 /** A millimetre: the shaders fold that much of a fin flat. */
 const SLACK = 0.01;
 
+const sculpted = readMesh(
+  new Uint8Array(await readFile(new URL('../assets/clown.bin', import.meta.url))).buffer,
+);
+
 /** Vertices of the body and the tail fin at rest, for a fish one unit long. */
 function outlineOf(anatomy) {
-  const { position, aFin } = buildFishGeometry(anatomy).attributes;
+  const geometry = anatomy.isSculpted ? sculpted : buildFishGeometry(anatomy);
+  const { position, aFin } = geometry.attributes;
   const outline = [];
-  for (let i = 0; i < position.count; i += VERTEX_EVERY) {
+  for (let i = 0; i < position.count; i++) {
     const part = aFin.getZ(i);
     if (part !== FIN.body && part !== FIN.tail) continue;
     outline.push(new Vector3().fromBufferAttribute(position, i).divideScalar(anatomy.totalLength));
   }
-  return outline;
+  // A step that has nothing in common with the rings of the mesh, so as to look all over it.
+  const every = Math.max(1, Math.floor(outline.length / VERTICES) | 1);
+  return outline.filter((_, i) => i % every === 0);
 }
 
 const outlines = Object.fromEntries(
