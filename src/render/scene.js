@@ -11,6 +11,7 @@ import { createAnemone } from './anemone.js';
 import { FLAKE_AIR_TIME, createBottle } from './bottle.js';
 import { createCameraRig } from './camera.js';
 import { createCast } from './cast.js';
+import { useBakedSkin } from './fish/index.js';
 import { createFlakes } from './flakes.js';
 import { createGarden } from './garden/index.js';
 import { createLighting } from './lighting.js';
@@ -31,14 +32,23 @@ const BOTTLE_HOME = [3.02, 1.85];
  * @param {HTMLCanvasElement} canvas
  * @param {() => object} getLife   the current simulation (it can be swapped when a save arrives)
  * @param {object} on              `name({ sciName, anchor } | null)`, `feed({ x, z, delay })` -> boolean
- * @param {URL | string} rockUrl   where assets/rock.bin is
+ * @param {(name: string) => URL} assetUrl   where a file of assets/ is
  */
-export async function createScene(canvas, getLife, on, rockUrl) {
+/** A picture from assets/, ready to be made a texture of. */
+async function picture(url) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image;
+}
+
+export async function createScene(canvas, getLife, on, assetUrl) {
   // Asked for first, so that it travels while the renderer is set up.
-  const rockData = fetch(rockUrl).then((response) => {
+  const rockData = fetch(assetUrl('rock.bin')).then((response) => {
     if (!response.ok) throw new Error(`reef-tank: no rock (${response.status})`);
     return response.arrayBuffer();
   });
+  const clownSkin = Promise.all(['clown-color.webp', 'clown-normal.webp'].map((n) => picture(assetUrl(n))));
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -71,6 +81,7 @@ export async function createScene(canvas, getLife, on, rockUrl) {
   await add(() => createRockwork(scene, rock));
   const garden = await add(() => createGarden(scene));
   const anemone = await add(() => createAnemone(scene));
+  useBakedSkin('clown', ...(await clownSkin));
   const cast = createCast(scene);
   for (const animal of life.animals) await add(() => cast.add(animal));
   await add(() => cast.syncSpareShells(life.spareShells));

@@ -60,10 +60,10 @@ function openSound() {
 }
 const sound = openSound();
 
-/** The rock that Blender made (tools/rock/). */
-function rockUrl() {
+/** Where a file of assets/ is, stamped with this release like the script itself. */
+function assetUrl(name) {
   const here = new URL(import.meta.url);
-  return new URL(`../assets/rock.bin${here.search}`, here);
+  return new URL(`../assets/${name}${here.search}`, here).href;
 }
 
 // ----- the name tag -----
@@ -108,7 +108,7 @@ const scene = await createScene(
       return fed;
     },
   },
-  rockUrl(),
+  assetUrl,
 );
 
 // The same tank, saved from another device, may be waiting in the cloud.

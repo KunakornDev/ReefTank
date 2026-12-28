@@ -25,13 +25,38 @@ export const FISH_SPECIES = Object.freeze({
 
 /** Geometry and textures are built once per species and shared. */
 const shared = new Map();
+/** Skins that were baked in Blender (tools/fish/), by species. */
+const baked = new Map();
+
+/**
+ * Gives a species the pictures that Blender made of its skin, in place of the
+ * ones painted here. Call it before the first fish of that species is built.
+ *
+ * @param {HTMLImageElement} colour
+ * @param {HTMLImageElement} relief  a tangent-space normal map
+ */
+export function useBakedSkin(name, colour, relief) {
+  baked.set(name, { colour, relief });
+}
 
 function sharedParts(name) {
   if (!shared.has(name)) {
     const anatomy = FISH_SPECIES[name];
-    shared.set(name, { geometry: buildFishGeometry(anatomy), skin: createSkin(anatomy) });
+    const skin = baked.has(name) ? bakedSkin(baked.get(name)) : createSkin(anatomy);
+    shared.set(name, { geometry: buildFishGeometry(anatomy), skin });
   }
   return shared.get(name);
+}
+
+function bakedSkin({ colour, relief }) {
+  const map = new THREE.Texture(colour);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const normalMap = new THREE.Texture(relief);
+  for (const texture of [map, normalMap]) {
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+  }
+  return { map, normalMap };
 }
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
