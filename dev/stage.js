@@ -33,7 +33,10 @@ const controls = new OrbitControls(camera, canvas);
 
 const lights = createLighting(scene);
 const water = createWater(scene);
-if (!params.has('bare')) createRockwork(scene);
+if (!params.has('bare')) {
+  const rock = await fetch('../assets/rock.bin').then((response) => response.arrayBuffer());
+  createRockwork(scene, rock);
+}
 
 const stage = {
   THREE,

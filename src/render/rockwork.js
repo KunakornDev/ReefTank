@@ -3,119 +3,17 @@
 import * as THREE from 'three';
 import { TANK } from '../config.js';
 import { noise } from '../util/noise.js';
-import { ROCK_GRID, rockDistance, sandHeight } from '../sim/terrain.js';
+import { rockDistance, sandHeight } from '../sim/terrain.js';
 import { finish } from './finishes.js';
+import { readRock } from './rockAsset.js';
 import { completeShape, createSurface, defineSurface, paintEvenly } from './surfaces.js';
-
-/** The twelve edges of a grid cell, as pairs of corner offsets. */
-const CELL_EDGES = [
-  [0, 0, 0, 1, 0, 0],
-  [0, 1, 0, 1, 1, 0],
-  [0, 0, 1, 1, 0, 1],
-  [0, 1, 1, 1, 1, 1],
-  [0, 0, 0, 0, 1, 0],
-  [1, 0, 0, 1, 1, 0],
-  [0, 0, 1, 0, 1, 1],
-  [1, 0, 1, 1, 1, 1],
-  [0, 0, 0, 0, 0, 1],
-  [1, 0, 0, 1, 0, 1],
-  [0, 1, 0, 0, 1, 1],
-  [1, 1, 0, 1, 1, 1],
-];
-
-/**
- * Surface nets: one vertex in every cell the surface passes through, placed
- * at the average of the edge crossings, then one quad per crossed grid edge.
- */
-function buildRockGeometry() {
-  const { cell, nx, ny, nz, origin, values, index } = ROCK_GRID;
-  const positions = [];
-  const indices = [];
-  const vertexOfCell = new Int32Array(values.length).fill(-1);
-  const inside = (i, j, k) => values[index(i, j, k)] < 0;
-
-  for (let k = 0; k < nz - 1; k++) {
-    for (let j = 0; j < ny - 1; j++) {
-      for (let i = 0; i < nx - 1; i++) {
-        let sumX = 0;
-        let sumY = 0;
-        let sumZ = 0;
-        let crossings = 0;
-        for (const [ax, ay, az, bx, by, bz] of CELL_EDGES) {
-          const a = values[index(i + ax, j + ay, k + az)];
-          const b = values[index(i + bx, j + by, k + bz)];
-          if (a < 0 === b < 0) continue;
-          const t = a / (a - b);
-          sumX += ax + (bx - ax) * t;
-          sumY += ay + (by - ay) * t;
-          sumZ += az + (bz - az) * t;
-          crossings++;
-        }
-        if (crossings === 0) continue;
-        vertexOfCell[index(i, j, k)] = positions.length / 3;
-        positions.push(
-          origin.x + (i + sumX / crossings) * cell,
-          origin.y + (j + sumY / crossings) * cell,
-          origin.z + (k + sumZ / crossings) * cell,
-        );
-      }
-    }
-  }
-
-  const addQuad = (a, b, c, d, flip) => {
-    if (a < 0 || b < 0 || c < 0 || d < 0) return;
-    if (flip) indices.push(a, c, b, a, d, c);
-    else indices.push(a, b, c, a, c, d);
-  };
-  const vertex = (i, j, k) => vertexOfCell[index(i, j, k)];
-
-  for (let k = 1; k < nz - 1; k++) {
-    for (let j = 1; j < ny - 1; j++) {
-      for (let i = 1; i < nx - 1; i++) {
-        const solid = inside(i, j, k);
-        if (solid !== inside(i + 1, j, k)) {
-          addQuad(
-            vertex(i, j - 1, k - 1),
-            vertex(i, j, k - 1),
-            vertex(i, j, k),
-            vertex(i, j - 1, k),
-            !solid,
-          );
-        }
-        if (solid !== inside(i, j + 1, k)) {
-          addQuad(
-            vertex(i - 1, j, k - 1),
-            vertex(i - 1, j, k),
-            vertex(i, j, k),
-            vertex(i, j, k - 1),
-            !solid,
-          );
-        }
-        if (solid !== inside(i, j, k + 1)) {
-          addQuad(
-            vertex(i - 1, j - 1, k),
-            vertex(i, j - 1, k),
-            vertex(i, j, k),
-            vertex(i - 1, j, k),
-            !solid,
-          );
-        }
-      }
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
 
 /**
  * Paints each vertex: bare tan rock, patches of purple and pink coralline
- * algae, an olive film, and darker crevices.
+ * algae, an olive film, and darker crevices. `baked` is the ambient occlusion
+ * that Blender worked out, one byte a vertex.
  */
-function paintRock(geometry) {
+function paintRock(geometry, baked) {
   const position = geometry.attributes.position;
   const normal = geometry.attributes.normal;
   const colors = new Float32Array(position.count * 3);
@@ -125,6 +23,9 @@ function paintRock(geometry) {
   const purple = new THREE.Color(0x8a3f72);
   const pink = new THREE.Color(0xc27a96);
   const crevice = new THREE.Color(0x3b3028);
+  const rust = new THREE.Color(0x9a4a2c);
+  const green = new THREE.Color(0x5d7a38);
+  const lime = new THREE.Color(0xd8c9b0);
   const color = new THREE.Color();
 
   for (let i = 0; i < position.count; i++) {
@@ -136,8 +37,17 @@ function paintRock(geometry) {
     const film = noise(x * 1.2 + 30, y * 1.2, z * 1.2);
 
     color.copy(bare).lerp(olive, Math.max(0, film - 0.55) * 1.1);
-    const coralline = Math.min(1, Math.max(0, (patch - 0.5) * 4));
-    color.lerp(fine > 0.58 ? pink : purple, coralline * 0.82);
+    // Coralline algae grows as crusts with ragged edges, not as a soft wash.
+    const ragged = patch + (noise(x * 9, y * 9 + 5, z * 9) - 0.5) * 0.22;
+    const coralline = Math.min(1, Math.max(0, (ragged - 0.52) * 11));
+    color.lerp(fine > 0.56 ? pink : purple, coralline * 0.78);
+    // Freckles of other growth: rust sponges, green film, pale lime.
+    const freckle = noise(x * 13 + 2, y * 13, z * 13 + 8);
+    if (freckle > 0.66) {
+      const kind = noise(x * 3.1 + 50, y * 3.1, z * 3.1);
+      const tone = kind > 0.58 ? rust : kind < 0.42 ? green : lime;
+      color.lerp(tone, Math.min(1, (freckle - 0.66) * 7) * 0.65);
+    }
 
     // Ambient occlusion: how much open water lies just off the surface.
     const open = rockDistance(
@@ -146,7 +56,9 @@ function paintRock(geometry) {
       z + normal.getZ(i) * 0.35,
     );
     const occlusion = Math.min(1, Math.max(0.12, (open + 0.02) / 0.3));
-    color.lerp(crevice, (1 - occlusion) * 0.8).multiplyScalar(0.75 + fine * 0.5);
+    color.lerp(crevice, (1 - occlusion) * 0.55).multiplyScalar(0.75 + fine * 0.5);
+    // The pores and cracks: far smaller than the distance field can know of.
+    color.lerp(crevice, Math.min(0.85, (1 - baked[i] / 255) * 1.15));
     color.toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -188,9 +100,9 @@ const SAND = defineSurface({
 /** Rock and sand have pigments, but none that glow. */
 const LIFELESS = { fluorescence: 0 };
 
-function createRock() {
-  const geometry = buildRockGeometry();
-  paintRock(geometry);
+function createRock(data) {
+  const { geometry, occlusion } = readRock(data);
+  paintRock(geometry, occlusion);
   completeShape(geometry);
 
   const rock = new THREE.Mesh(geometry, createSurface(ROCK, { roughness: 0.95, ...LIFELESS }));
@@ -224,6 +136,7 @@ function createSand() {
   return [surface, bed];
 }
 
-export function createRockwork(scene) {
-  scene.add(createRock(), ...createSand());
+/** @param {ArrayBuffer} rock  the contents of assets/rock.bin */
+export function createRockwork(scene, rock) {
+  scene.add(createRock(rock), ...createSand());
 }

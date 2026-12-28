@@ -154,6 +154,15 @@ that, not the download, is what an opening waits for. So:
   once and kept; a frame only adds those of the animals and the jar. After
   moving anything else, call `keep()` again.
 
+## The rock
+
+The live rock is shaped ahead of time: `node tools/rock/make.mjs` meshes the
+distance field, lets Blender carve pores and cracks into it and bake their
+shade, and writes `assets/rock.bin`. The surface may sink up to 0.06 into the
+plain shape but rise no more than 0.022 above it, so what the simulation steers
+by still holds. Run it again after any change to `src/sim/terrain.js`, then take
+the opening pictures again. The paint is still put on in `render/rockwork.js`.
+
 ## Opening
 
 Three layers, each taking over from the one before without a seam:

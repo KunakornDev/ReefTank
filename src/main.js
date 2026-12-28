@@ -60,6 +60,12 @@ function openSound() {
 }
 const sound = openSound();
 
+/** The rock that Blender made (tools/rock/). */
+function rockUrl() {
+  const here = new URL(import.meta.url);
+  return new URL(`../assets/rock.bin${here.search}`, here);
+}
+
 // ----- the name tag -----
 
 const tag = document.getElementById('name');
@@ -90,15 +96,20 @@ function placeNameTag(now) {
 
 // ----- the tank -----
 
-const scene = await createScene(document.getElementById('tank'), () => life, {
-  name: showName,
-  feed(drop) {
-    keeperHasActed = true;
-    const fed = life.feed(drop);
-    if (fed) storage.save(life.save());
-    return fed;
+const scene = await createScene(
+  document.getElementById('tank'),
+  () => life,
+  {
+    name: showName,
+    feed(drop) {
+      keeperHasActed = true;
+      const fed = life.feed(drop);
+      if (fed) storage.save(life.save());
+      return fed;
+    },
   },
-});
+  rockUrl(),
+);
 
 // The same tank, saved from another device, may be waiting in the cloud.
 storage.connectCloud().then((cloud) => {
