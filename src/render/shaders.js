@@ -60,9 +60,12 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
  */
 export const SOLID = { blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor };
 
-/** For a thing that is only there for its shadow: it is drawn, but nobody sees it. */
-export const unseen = () =>
-  new THREE.MeshBasicMaterial({ ...SOLID, opacity: 0, depthWrite: false });
+/** For what glass and water mirror: its light is added, and its opacity takes away from what is behind. */
+export const ADDED = {
+  blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.OneMinusSrcAlphaFactor,
+};
 
 /** For things that show no shadow falling on them: a material that does not look for one. */
 export function shadowless(material) {

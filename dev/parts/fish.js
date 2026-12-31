@@ -6,8 +6,8 @@
  */
 
 import * as THREE from 'three';
-import { createFish, useSculpted } from '../../src/render/fish/index.js';
-import { loadClownfish } from '../../src/render/fish/sculpted.js';
+import { createFish, useModels } from '../../src/render/fish/index.js';
+import { loadFish } from '../../src/render/fish/models.js';
 
 const LINE_UP = [
   ['clown', 0.8, [-1.6, 3.6, 1.2]],
@@ -31,7 +31,7 @@ function createView(position) {
 }
 
 export default async function setup(stage) {
-  useSculpted('clown', await loadClownfish((name) => `../assets/${name}`));
+  useModels(await loadFish(stage.assetUrl));
   const swimming = new URLSearchParams(location.search).has('swim');
   const actors = LINE_UP.map(([name, length, position], index) => {
     const fish = createFish(name, { length });
@@ -39,7 +39,7 @@ export default async function setup(stage) {
     return { fish, view: createView(position), home: new THREE.Vector3(...position), index };
   });
   stage.actors = actors;
-  stage.look([0, 3.7, 4.6], [0, 3.6, 1.2]);
+  stage.look([0, 3.7, 6.4], [0, 3.6, 1.2]);
 
   return (dt, time) => {
     for (const { fish, view, home, index } of actors) {

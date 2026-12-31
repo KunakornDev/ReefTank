@@ -3,6 +3,7 @@
  * spare shells that lie on the sand.
  */
 
+import * as THREE from 'three';
 import { createHermitCrab } from './crustaceans/hermitCrab.js';
 import { createShell } from './crustaceans/shell.js';
 import { createShrimp } from './crustaceans/shrimp.js';
@@ -19,6 +20,11 @@ export const SCIENTIFIC_NAMES = Object.freeze({
 /** A spare shell is drawn a little smaller than the one the crab is wearing. */
 const SPARE_SHELL_LENGTH = 0.26;
 
+/** Whatever an animal does, all of it stays this near to its middle, in body lengths. */
+const REACH = 1.3;
+const boxRound = (middle, radius, box = new THREE.Box3()) =>
+  box.setFromCenterAndSize(middle, new THREE.Vector3().setScalar(radius * 2));
+
 function createPart(animal) {
   const options = { length: animal.length };
   if (animal.species === 'shrimp') return createShrimp(options);
@@ -30,21 +36,19 @@ export function createCast(scene) {
   const parts = new Map(); // animal id -> part
   const spares = []; // slot -> { shell, object }
 
-  /** Returns true if a shell was put where another one lay. */
   function syncSpareShells(spareShells) {
-    let isChanged = false;
     spareShells.forEach((spare, slot) => {
       const shown = spares[slot];
       if (shown?.shell === spare.shell) return;
       if (shown) scene.remove(shown.object);
       const object = createShell(spare.shell, { length: SPARE_SHELL_LENGTH });
+      object.userData.box = boxRound(spare.position, SPARE_SHELL_LENGTH);
+      object.name = `shell-${slot}`;
       object.position.copy(spare.position);
       object.rotation.y = slot * 2.1;
       scene.add(object);
       spares[slot] = { shell: spare.shell, object };
-      isChanged = true;
     });
-    return isChanged;
   }
 
   return {
@@ -52,21 +56,22 @@ export function createCast(scene) {
     add(animal) {
       const part = createPart(animal);
       parts.set(animal.id, part);
+      part.object.name = animal.id;
+      part.object.userData.box = boxRound(animal.view.position, animal.length * REACH);
       scene.add(part.object);
       part.update(animal.view, 0);
     },
 
     syncSpareShells,
 
-    /** The animals, as things in the scene. */
-    get objects() {
-      return [...parts.values()].map((part) => part.object);
-    },
-
-    /** Poses every animal. Returns true if an empty shell was swapped as well. */
+    /** Poses every animal, and swaps an empty shell if one has moved house. */
     update(life, dt) {
-      for (const animal of life.animals) parts.get(animal.id).update(animal.view, dt);
-      return syncSpareShells(life.spareShells);
+      for (const animal of life.animals) {
+        const part = parts.get(animal.id);
+        part.update(animal.view, dt);
+        boxRound(animal.view.position, animal.length * REACH, part.object.userData.box);
+      }
+      syncSpareShells(life.spareShells);
     },
   };
 }

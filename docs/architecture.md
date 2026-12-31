@@ -62,8 +62,8 @@ tank opens: the footholds they can reach from home and the ways between them.
 A place that is not on the map cannot be reached: a test sends them everywhere.
 
 The rock and the sand are a distance field (`terrain.js`). The simulation
-steers by it and the renderer meshes it, so the two always agree on where the
-ground is.
+steers by it, and the rock and sand that are drawn were made from it, so the two
+always agree on where the ground is; a test sees to that.
 
 ## The view
 
@@ -100,17 +100,15 @@ part.update(view, dt); // once a frame; the part places and poses itself
 ```
 
 - **The clownfish** were modelled in Blender: see below.
-- **The other fish** (`render/fish/`) are one lofted body with ray-built fins in a single
-  mesh. A side-view painting gives colour and relief; the vertex shader swims
-  the body, folds and ripples the fins, rows the pectorals and breathes.
+- **The other fish** (`render/fish/`) are one lofted body with ray-built fins in a
+  single mesh, and wear skins that Blender made. The vertex shader swims the
+  body, folds and ripples the fins, rows the pectorals and breathes.
 - **Shrimp and hermit crab** (`render/crustaceans/`) are jointed: legs reach
   for planted footholds with two-bone inverse kinematics, antennae are whips,
   and the shells are logarithmic spirals.
-- **Anemone, corals and algae** sway in the vertex shader with the tank's one
-  shared current, so neighbours lean together.
-- **Anything under water** gets its material from `submerge()` in
-  `render/water.js`, which adds the rippling light, the loss of colour with
-  distance, and hook points for a part's own shader code.
+- **Rock, sand, corals, algae and the anemone** (`render/reef.js`) and **the room**
+  (`render/room.js`) stand still but for a little swaying, so Blender has
+  modelled and lit them ahead of time: see "Light from Blender".
 
 What the simulation cannot see, the shaders catch: `render/rockField.js` hands
 the rock's distance field to the graphics card, and fins, legs and antennae
@@ -119,26 +117,78 @@ that would end up inside the stone are laid along its surface.
 Nothing is allocated per frame in the hot paths, and no geometry is rebuilt
 once the tank is open.
 
+## Water and glass
+
+Light turns when it leaves the water. So nothing in a tank is seen where it is;
+what is seen through the front pane does not fit what is seen through the side
+one; and a pane met at a slant from inside is a perfect mirror. `src/optics.js`
+does the sums, once for scripts and once for shaders.
+
+A frame has three scenes (`render/panes.js`):
+
+1. **The room.** Then each face of the water that is turned to the viewer marks
+   its part of the screen in the stencil, and what was known there about
+   distances is wiped.
+2. **The tank**, once through each of those faces, and once more for each mirror
+   that is seen through it. The vertex shaders put every point where it is seen;
+   of the reef, a mirror pass draws only the parts that are near enough to the
+   pane to show in it. An eye in the water sees the tank once, as it is.
+3. **The glass**: what the panes and the surface mirror of the room.
+
+Anything that goes into the tank must know this. `submerge()` in
+`render/water.js` teaches it to three.js's materials, and adds the lamp's light,
+the loss of colour on the way through the water and hook points for a part's own
+code; a material written from scratch uses `seenInTank()` from the same file and
+goes through `behindGlass()`. Taps take the same way back (`enterWater()`,
+`seenFrom()`).
+
+## Light from Blender
+
+The tank was first staged in Blender as it should look (`docs/target`,
+`tools/scene`). `tools/bake` brings that to the page:
+
+- `shapes.py` makes a mesh of rock, sand and the broad corals that is light
+  enough for a phone and stays within 0.022 of the shape that the animals steer
+  by. The corals with many small parts come from `tools/scene/corals.py --coarse`.
+- `light.py` has Cycles work out the light on all that, twice: from the lamp's
+  hard ray alone, and all of it. The difference is what the rest of the lamp
+  gives, and what sand, rock and corals throw on each other.
+- `room.py` does the same for the room, in flat pictures of table and wall.
+- `write.py` cleans and packs it: `assets/reef.bin`, `reef-*.webp`, `room.*`,
+  `around.webp`.
+
+The page adds the two lights up again. The first dances with the ripples and
+goes out in the shadow of a passing animal; the second stays as it is. Rock and
+sand have theirs in pictures, everything else from point to point.
+
+Animals are lit as they move. `render/lighting.js` has the lamp's strength from
+Blender, and `reef.bin` a coarse volume that says how much of it gets to any
+point of the tank, past rock and corals.
+
+Amounts of light become colours by the film that Blender shows its pictures with
+(`render/filmCurve.js`), so the numbers mean the same in both.
+
+```sh
+pip install bpy numpy scipy scikit-image matplotlib pillow xatlas
+python3 tools/bake/make.py     # an hour or two; then take the opening pictures again
+```
+
 ## Few shaders, light ones
 
 Every shader is compiled on the viewer's device before the tank can open, and
 that, not the download, is what an opening waits for. So:
 
-- **Things share shaders.** Rock, sand and every coral that holds still are
-  surfaces of one shader (`render/surfaces.js`); all solid things in the room
-  have another (`render/finishes.js`). A new coral should be a new surface, not
-  a new material. The card also prepares a shader afresh for every way of
-  blending and every set of vertex attributes that it is used with: hence
-  `SOLID` in `render/shaders.js` and `completeShape` in `render/surfaces.js`.
+- **Things share shaders.** The whole reef has one, all that stands still in
+  the room has one, and the things that move there have another
+  (`render/finishes.js`). The card also prepares a shader afresh for every way
+  of blending that it is used with: hence `SOLID` in `render/shaders.js`.
 - **Code is written once.** A compiler copies a function to every place that
   calls it. A shader that needs several noises therefore takes them from one
   loop: see `noisesAt` in `submerge()`.
 - **Textures are dear.** On a phone or laptop each texture that a shader reads
   adds about as much compile time as all of its arithmetic. `render/shaders.js`
   takes out two that three.js adds to every material: a lookup table, replaced
-  by a formula, and the shadow map, for things on which no shadow shows. What
-  shiny things mirror is a formula too (`render/finishes.js`), not an
-  environment map.
+  by a formula, and the shadow map, for things on which no shadow shows.
 
 ## Smooth all the way
 
@@ -151,23 +201,22 @@ that, not the download, is what an opening waits for. So:
 - **The size of the picture** is settled before anybody sees it: the card draws
   a few whole frames, and if it needs too long the tank gets fewer pixels.
   Later changes are the exception (`render/camera.js`).
-- **Shadows** (`render/shadows.js`). Those of things that stand still are drawn
-  once and kept; a frame only adds those of the animals and the jar. After
-  moving anything else, call `keep()` again.
+- **Shadows.** Those of things that stand still are part of their baked light;
+  only the animals cast theirs as they go, in every other frame.
 
 ## The rock
 
-The live rock is shaped ahead of time: `node tools/rock/make.mjs` meshes the
-distance field, lets Blender carve pores and cracks into it and bake their
-shade, and writes `assets/rock.bin`. The surface may sink up to 0.06 into the
-plain shape but rise no more than 0.022 above it, so what the simulation steers
-by still holds. Run it again after any change to `src/sim/terrain.js`, then take
-the opening pictures again. The paint is still put on in `render/rockwork.js`.
+What the animals steer by is a distance field. `node tools/rock/make.mjs` meshes
+it and lets Blender carve pores and cracks into it (`tools/rock/rock.bin`);
+`tools/scene/rock.py` makes live rock of that, with its crusts and their colours.
+The surface may sink into the plain shape but rise no more than 0.022 above it,
+so what the simulation steers by still holds. After any change to
+`src/sim/terrain.js` or `src/sim/layout.js`, run both again, then `tools/bake`.
 
-## The clownfish
+## The fish
 
-`python3 tools/fish/build.py` models them in Blender, after photographs of
-living ones, and writes the mesh and its two pictures to `assets/clown*`:
+`python3 tools/fish/build.py` models the clownfish in Blender, after photographs
+of living ones, and writes the mesh and its two pictures to `assets/clown*`:
 
 - `tools/fish/shape.py` is the form: the body with its lips, gill covers, eye
   sockets, lateral line and some thousands of overlapping scales, and the fins, ray by
@@ -177,12 +226,16 @@ living ones, and writes the mesh and its two pictures to `assets/clown*`:
   (16,000), and keeps the difference as a map of normals. With `--blend file`
   it also saves the fish as a scene to open and render in Blender.
 
-`render/fish/sculpted.js` reads them. The mesh has the same attributes as those
-from `geometry.js`, so the same shader swims it; what is particular to it stands
-behind `#ifdef SCULPTED` in `material.js`. The body comes first in the mesh and
-the fins after it, so that what lies behind their clear edges is already drawn.
-The male is the female mirrored: no fish has the same pattern on both flanks, so
-they do not look alike.
+The gramma and the firefish are fine models too (`tools/scene/fish.py`), built from
+the page's own tables in `render/fish/species/`. `python3 tools/fish/skins.py` lays
+their colours and relief flat, seen from the side, for the page's light meshes.
+
+`render/fish/models.js` reads all this. The clownfish's mesh has the same
+attributes as those from `geometry.js`, so the same shader swims it; what is
+particular to it stands behind `#ifdef SCULPTED` in `material.js`. The body comes
+first in the mesh and the fins after it, so that what lies behind their clear
+edges is already drawn. The male is the female mirrored: no fish has the same
+pattern on both flanks, so they do not look alike.
 
 After a change, take the opening pictures again.
 
@@ -193,10 +246,11 @@ Three layers, each taking over from the one before without a seam:
 1. **A photograph** of the tank (`assets/tank-*.webp`), one for each of four
    shapes of screen. It is there as soon as the page is.
 2. **The same photograph, alive** (`opening/picture.js`). A second small image
-   (`maps-*.webp`) says how far away each point is, how much of its light comes
-   from the lamp and how soft it is; with that a single shader makes the light
-   ripple over it and the soft things lean, by the same formulas and the same
-   clock as in the living tank. The fish swim in as cut-outs (`fish.webp`). A
+   (`maps-*.webp`) says how far away each point seems, how much of its light comes
+   from the lamp and how soft it is; with that a single shader finds the real
+   place of the point behind the glass, makes the light ripple over it and the
+   soft things lean, by the same formulas and the same clock as in the living
+   tank. The fish swim in as cut-outs (`fish.webp`). A
    worker draws it, so it keeps moving while the page is busy.
 3. **The living tank.** `createScene()` builds it piece by piece and warms up
    each piece while it builds the next.
@@ -212,6 +266,5 @@ npm run build && python3 tools/still.py && npm run build
 
 ## Looking at one part
 
-`dev/stage.html?part=fish` (or `anemone`, `garden`, `crustaceans`, `room`,
-`bottle`) shows a single part under the tank's water and light. Each file in
+`dev/stage.html?part=fish` (or `crustaceans`, `bottle`) shows a single part under the tank's water and light. Each file in
 `dev/parts/` lists its own options at the top.

@@ -1,5 +1,5 @@
 /**
- * Makes assets/rock.bin:  node tools/rock/make.mjs
+ * Makes tools/rock/rock.bin:  node tools/rock/make.mjs
  *
  * Needs Blender's Python module (pip install bpy). The shape comes from
  * src/sim/terrain.js, so run it again after any change there.
@@ -15,7 +15,7 @@ import { buildRockGeometry } from './base.mjs';
 
 const work = await mkdtemp(join(tmpdir(), 'rock-'));
 const base = join(work, 'base.json');
-const out = fileURLToPath(new URL('../../assets/rock.bin', import.meta.url));
+const out = fileURLToPath(new URL('./rock.bin', import.meta.url));
 
 const geometry = buildRockGeometry();
 const sand = [];
@@ -39,4 +39,4 @@ execFileSync('python3', [fileURLToPath(new URL('detail.py', import.meta.url)), b
   stdio: 'inherit',
 });
 await rm(work, { recursive: true });
-console.log(`assets/rock.bin  ${((await readFile(out)).length / 1024).toFixed(0)} KB`);
+console.log(`tools/rock/rock.bin  ${((await readFile(out)).length / 1024).toFixed(0)} KB`);

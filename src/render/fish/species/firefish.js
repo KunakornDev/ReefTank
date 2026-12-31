@@ -7,122 +7,6 @@
  * long second dorsal and anal fins carry a dark red stripe and dark edges.
  */
 
-import {
-  SIDE_VIEW,
-  clipped,
-  fillCurve,
-  gradient,
-  strokeCurve,
-  traceCurve,
-  tracePolygon,
-} from '../sideView.js';
-
-function paintPennant(ctx, fin) {
-  fillCurve(ctx, fin.outline, '#f8f1c8');
-  clipped(
-    ctx,
-    () => tracePolygon(ctx, fin.outline),
-    () => {
-      // Whiter toward the tip, with a fine orange-red leading edge.
-      ctx.fillStyle = gradient(
-        ctx,
-        [0, 0.12],
-        [0, 0.6],
-        [
-          [0, 'rgba(255, 255, 255, 0)'],
-          [1, 'rgba(255, 255, 255, 0.9)'],
-        ],
-      );
-      ctx.fillRect(0, 0, SIDE_VIEW.width, SIDE_VIEW.height);
-      strokeCurve(ctx, fin.rays[0], '#e2553a', 0.008);
-    },
-  );
-}
-
-/** The long fins: yellowish at the root, a dark red stripe, dark edge with a violet line. */
-function paintLongFin(ctx, fin) {
-  clipped(
-    ctx,
-    () => tracePolygon(ctx, fin.outline),
-    () => {
-      strokeCurve(ctx, fin.band(0.12), 'rgba(250, 214, 120, 0.55)', 0.03);
-      strokeCurve(ctx, fin.band(0.58), 'rgba(140, 18, 30, 0.85)', 0.028);
-      strokeCurve(ctx, fin.edge, '#3a0c18', 0.03);
-      strokeCurve(ctx, fin.band(0.86), 'rgba(170, 90, 220, 0.7)', 0.006);
-    },
-  );
-}
-
-function paintTail(ctx, fin) {
-  clipped(
-    ctx,
-    () => tracePolygon(ctx, fin.outline),
-    () => {
-      const first = fin.rays[0];
-      const last = fin.rays[fin.rays.length - 1];
-      strokeCurve(ctx, first, '#16060a', 0.05);
-      strokeCurve(ctx, last, '#16060a', 0.05);
-      strokeCurve(ctx, fin.rays[4], 'rgba(20, 6, 10, 0.7)', 0.014);
-      strokeCurve(ctx, fin.rays[fin.rays.length - 5], 'rgba(20, 6, 10, 0.7)', 0.014);
-      strokeCurve(ctx, fin.edge, 'rgba(240, 120, 60, 0.5)', 0.01);
-    },
-  );
-}
-
-function paint(ctx, shape) {
-  const { fins, body } = shape;
-
-  // Head to tail: yellow, pearl, orange, red, nearly black.
-  ctx.fillStyle = gradient(
-    ctx,
-    [0, 0],
-    [1.3, 0],
-    [
-      [0, '#f4d75e'],
-      [0.07, '#f9eaa2'],
-      [0.16, '#f8f4ea'],
-      [0.3, '#f5efe6'],
-      [0.38, '#f8cf96'],
-      [0.46, '#f59448'],
-      [0.56, '#e44d2b'],
-      [0.66, '#b82022'],
-      [0.76, '#6e121a'],
-      [0.86, '#3d0a10'],
-      [1, '#2a070c'],
-    ],
-  );
-  ctx.fillRect(0, 0, SIDE_VIEW.width, SIDE_VIEW.height);
-
-  clipped(
-    ctx,
-    () => traceCurve(ctx, shape.outline, true),
-    () => {
-      // A pearly lilac sheen on the pale fore-body.
-      ctx.fillStyle = gradient(
-        ctx,
-        [0, body.top(0.3)],
-        [0, body.bottom(0.3)],
-        [
-          [0, 'rgba(190, 150, 220, 0.3)'],
-          [0.5, 'rgba(255, 255, 255, 0)'],
-          [1, 'rgba(255, 255, 255, 0.2)'],
-        ],
-      );
-      ctx.fillRect(0, 0, SIDE_VIEW.width * 0.4, SIDE_VIEW.height);
-      // The violet band over the top of the head.
-      const crown = [0, 0.05, 0.1, 0.16, 0.22].map((s) => [s, body.top(s) - 0.006]);
-      strokeCurve(ctx, crown, 'rgba(176, 80, 200, 0.75)', 0.022);
-    },
-  );
-
-  paintPennant(ctx, fins.dorsalSpiny);
-  paintLongFin(ctx, fins.dorsalSoft);
-  paintLongFin(ctx, fins.anal);
-  paintTail(ctx, fins.tail);
-  fillCurve(ctx, fins.pelvic.outline, '#efe6c8');
-  fillCurve(ctx, fins.pectoral.outline, '#e9e2cc');
-}
-
 export const firefish = {
   sciName: 'Nemateleotris magnifica',
   totalLength: 1.22,
@@ -240,10 +124,6 @@ export const firefish = {
     nostril: [0.03, 0.03],
   },
 
-  scales: { size: 0.012, from: 0.22, edge: 'rgba(80, 30, 20, 0.08)' },
-  rayInk: { shade: 'rgba(90, 20, 20, 0.22)', shine: 'rgba(255, 235, 200, 0.2)' },
-  headInk: { line: 'rgba(120, 90, 40, 0.5)', soft: 'rgba(140, 110, 60, 0.16)' },
-
   swim: {
     waveNumber: 6.2,
     tailSwing: 0.095,
@@ -253,6 +133,4 @@ export const firefish = {
     rowRate: 2.8,
     waddle: 0,
   },
-
-  paint,
 };

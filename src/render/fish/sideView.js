@@ -1,135 +1,24 @@
 /**
- * Painting a fish in its side view.
+ * A fish laid flat, as it is seen from the side.
  *
- * Skin textures are drawn on a canvas that covers the whole fish seen from
- * the side, fins included, in body lengths. The mesh uses the same mapping
- * for its texture coordinates, so anything painted at (s, y) lands there on
- * the animal, mirrored on both flanks.
+ * Skin pictures cover the whole fish, fins included, in body lengths;
+ * tools/fish/skins.py makes them. The mesh uses the same mapping for its
+ * texture coordinates, so what the picture shows at (s, y) lands there on the
+ * animal, mirrored on both flanks.
  */
 
-import { createCanvas } from '../../util/canvas.js';
-import { normalMap } from '../../util/relief.js';
-
-/** The window of the side view that the canvas covers, in body lengths. */
-export const SIDE_VIEW = Object.freeze({
-  sMin: -0.06,
-  sMax: 1.46,
-  yMin: -0.62,
-  yMax: 0.62,
-  width: 1024,
-  height: 836,
-});
+/** The window of the side view that the pictures cover, in body lengths. */
+const S_MIN = -0.06;
+const S_MAX = 1.46;
+const Y_MIN = -0.62;
+const Y_MAX = 0.62;
 
 /**
  * Pectoral fins lie against the flank, so in a true side view they would be
- * painted on top of the body. They get their own patch of canvas instead:
- * the fin's hinge maps to this point.
+ * on top of the body. They get their own patch of the picture instead: the
+ * fin's hinge maps to this point.
  */
 export const PECTORAL_PATCH = Object.freeze([0.03, -0.43]);
 
-const { sMin, sMax, yMin, yMax, width, height } = SIDE_VIEW;
-
-export const pixelX = (s) => ((s - sMin) / (sMax - sMin)) * width;
-export const pixelY = (y) => ((yMax - y) / (yMax - yMin)) * height;
-/** A length in body lengths, in pixels. */
-export const pixels = (length) => (length / (sMax - sMin)) * width;
-
-export const textureU = (s) => (s - sMin) / (sMax - sMin);
-export const textureV = (y) => (y - yMin) / (yMax - yMin);
-
-export const createSideCanvas = () => createCanvas(width, height);
-
-/** Starts a path through side-view points, with straight segments. */
-export function tracePolygon(ctx, points) {
-  ctx.beginPath();
-  points.forEach(([s, y], i) => {
-    if (i === 0) ctx.moveTo(pixelX(s), pixelY(y));
-    else ctx.lineTo(pixelX(s), pixelY(y));
-  });
-}
-
-/** Starts a path through side-view points, rounded at every corner. */
-export function traceCurve(ctx, points, closed = false) {
-  ctx.beginPath();
-  const count = points.length;
-  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-
-  if (closed) {
-    const start = mid(points[count - 1], points[0]);
-    ctx.moveTo(pixelX(start[0]), pixelY(start[1]));
-    for (let i = 0; i < count; i++) {
-      const corner = points[i];
-      const end = mid(corner, points[(i + 1) % count]);
-      ctx.quadraticCurveTo(pixelX(corner[0]), pixelY(corner[1]), pixelX(end[0]), pixelY(end[1]));
-    }
-    ctx.closePath();
-    return;
-  }
-
-  ctx.moveTo(pixelX(points[0][0]), pixelY(points[0][1]));
-  for (let i = 1; i < count - 1; i++) {
-    const corner = points[i];
-    const end = mid(corner, points[i + 1]);
-    ctx.quadraticCurveTo(pixelX(corner[0]), pixelY(corner[1]), pixelX(end[0]), pixelY(end[1]));
-  }
-  ctx.lineTo(pixelX(points[count - 1][0]), pixelY(points[count - 1][1]));
-}
-
-export function fillCurve(ctx, points, style) {
-  traceCurve(ctx, points, true);
-  ctx.fillStyle = style;
-  ctx.fill();
-}
-
-export function strokeCurve(ctx, points, style, lineWidth) {
-  traceCurve(ctx, points);
-  ctx.strokeStyle = style;
-  ctx.lineWidth = pixels(lineWidth);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-}
-
-export function fillDisc(ctx, s, y, radius, style) {
-  ctx.beginPath();
-  ctx.arc(pixelX(s), pixelY(y), pixels(radius), 0, Math.PI * 2);
-  ctx.fillStyle = style;
-  ctx.fill();
-}
-
-/** A gradient between two side-view points; `stops` are [offset, colour]. */
-export function gradient(ctx, from, to, stops) {
-  const fill = ctx.createLinearGradient(
-    pixelX(from[0]),
-    pixelY(from[1]),
-    pixelX(to[0]),
-    pixelY(to[1]),
-  );
-  for (const [offset, color] of stops) fill.addColorStop(offset, color);
-  return fill;
-}
-
-/** Runs `draw` with painting confined to the current path. */
-export function clipped(ctx, trace, draw) {
-  ctx.save();
-  trace();
-  ctx.clip();
-  draw();
-  ctx.restore();
-}
-
-/**
- * Turns a greyscale height canvas into a tangent-space normal map
- * (lighter is higher).
- */
-export function heightToNormalMap(heightCanvas, strength) {
-  const { data } = heightCanvas.getContext('2d').getImageData(0, 0, width, height);
-  const heights = new Uint8Array(width * height);
-  for (let i = 0; i < heights.length; i++) heights[i] = data[i * 4];
-
-  const canvas = createSideCanvas();
-  canvas
-    .getContext('2d')
-    .putImageData(normalMap(heights, width, height, strength / 255, { flipped: true }), 0, 0);
-  return canvas;
-}
+export const textureU = (s) => (s - S_MIN) / (S_MAX - S_MIN);
+export const textureV = (y) => (y - Y_MIN) / (Y_MAX - Y_MIN);

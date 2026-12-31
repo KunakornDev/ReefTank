@@ -17,6 +17,12 @@ export const TANK = Object.freeze({
 export const WATER = Object.freeze({
   /** Strength of the current, 0 (still) to 1 (strong). A nano reef is gentle. */
   flow: 0.22,
+  /**
+   * How the ripples share out the lamp's light on the bottom: what is left
+   * between the bright lines, and how much brighter these are.
+   */
+  stillness: 0.18,
+  dance: 1.745,
 });
 
 export const CLOCK = Object.freeze({

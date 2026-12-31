@@ -29,10 +29,10 @@ from playwright.sync_api import sync_playwright
 
 from shot import BASE, GL_FLAGS
 
-RIPPLE = 0.49  # the light on the bottom, held at its average (see caustics())
+RIPPLE = 0.47  # the light on the bottom, held at its average (see rippledLight() in water.js)
 TAKEN_AT = 3.0  # seconds on the water's clock
 MAP_SCALE = 3  # the maps are this much smaller than the photograph
-STRONGEST = 1.2  # what white stands for in the second map: brightening per unit of ripple
+STRONGEST = 1.8  # what white stands for in the second map: brightening per unit of ripple
 SOFTEST = 0.4  # and in the third: tank units moved per unit of current
 
 FRAMES, COLUMNS, FRAME_WIDTH = 8, 8, 168  # one stroke of the tail
@@ -49,12 +49,10 @@ SWITCHES = r"""
   const { shaderSource, useProgram, linkProgram } = gl;
   gl.shaderSource = function (shader, source) {
     if (/out highp vec4 pc_fragColor/.test(source)) {
-      const softness = /varying float vAlong/.test(source)
-        ? '0.17 * vAlong * vAlong' // tentacles, by how far along each one the point lies
-        : /varying vec2 vRibbon/.test(source) ? '0.3 * vRibbon.y * vRibbon.y' : '0.0';
+      const softness = /varying float vPath, vFlesh, vSoft/.test(source) ? 'vSoft' : '0.0'; // see reef.js
       source = source
         .replace(/float ripple = caustics\([^;]*;/, 'float ripple = studioRipple;')
-        .replace(/void main\(\)\s*{/, `uniform float studioRipple, studioShow;\n$&`)
+        .replace(/.*out highp vec4 pc_fragColor.*/, `$&\nuniform highp float studioRipple, studioShow;`)
         .replace(/}\s*$/, `
           if (studioShow > 0.5) {
             float shown = studioShow < 1.5 ? gl_FragCoord.z : (${softness}) / %f;
@@ -90,7 +88,7 @@ SWITCHES = r"""
 PREPARE = """async ([name, takenAt]) => {
     studio.paused = true;
     const { frameTank, STILLS } = await import('/src/framing.js');
-    const { renderer, scene, camera } = reef.scene.debug;
+    const { renderer, scenes, panes, camera } = reef.scene.debug;
     const { position, target, slope } = STILLS[name];
     camera.position.set(...position);
     camera.fov = (Math.atan(slope) * 360) / Math.PI;
@@ -101,22 +99,29 @@ PREPARE = """async ([name, takenAt]) => {
     renderer.shadowMap.autoUpdate = true;
     reef.scene.setTime(takenAt);
     const fish = [];
-    scene.traverse((object) => {
+    scenes.tank.traverse((object) => {
       if (object.isPoints) object.visible = false; // specks drift
       if ([object.material].flat().some((m) => /submerged:fish/.test(m?.customProgramCacheKey?.()))) fish.push(object.parent);
     });
-    for (const each of fish) each.visible = false;
+    for (const each of fish) {
+      delete each.userData.box; // by which panes.js would show it again
+      each.visible = false;
+    }
     window.studio.fish = fish;
     window.studio.take = () => {
-      renderer.render(scene, camera);
+      panes.draw(camera);
       return renderer.domElement.toDataURL('image/png');
     };
 }"""
 
-HIDE_CLEAR = """() => reef.scene.debug.scene.traverse((object) => {
-    const [material] = [object.material].flat();
-    if (material?.transparent && !/chitin/.test(material.customProgramCacheKey())) object.visible = false;
-})"""
+HIDE_CLEAR = """() => {
+    const { room, tank, glass } = reef.scene.debug.scenes;
+    glass.visible = false;
+    for (const scene of [room, tank]) scene.traverse((object) => {
+      const [material] = [object.material].flat();
+      if (material?.transparent && !/chitin/.test(material.customProgramCacheKey())) object.visible = false;
+    });
+}"""
 
 
 def picture(data_url):
@@ -127,11 +132,26 @@ def unpacked(pixels):
     return (pixels[..., :3].astype(np.float64) / 255) @ [1, 1 / 255, 1 / 65025]
 
 
+TO_WIDE = np.array([[0.6274, 0.0691, 0.0164], [0.3293, 0.9195, 0.0880], [0.0433, 0.0113, 0.8956]])
+FILM_IN = np.array(
+    [[0.856627153, 0.137318973, 0.111898213], [0.095121241, 0.761241991, 0.076799419], [0.048251606, 0.101439036, 0.811302368]]
+)
+FILM_OUT = np.array(
+    [[1.127100582, -0.141329763, -0.141329763], [-0.110606643, 1.157823702, -0.110606643], [-0.016493939, -0.016493939, 1.251936407]]
+)
+
+
 def linear(pixels):
-    """Amounts of light, with the soft limit undone that the tank's film puts on highlights."""
-    light = (pixels[..., :3].astype(np.float64) / 255) ** 2.2
-    peak = light.max(-1, keepdims=True)
-    return np.where(peak < 0.76, light, light / peak * (0.52 + 0.0576 / np.maximum(1 - peak, 0.004)))
+    """Amounts of light, with undone what the tank's film does to them: src/render/filmCurve.js, backwards."""
+    color = (pixels[..., :3].astype(np.float64) / 255) ** 2.2
+    y = np.maximum(color @ TO_WIDE, 0) ** (1 / 2.2) @ np.linalg.inv(FILM_OUT)
+    luma = (y @ [0.2126, 0.7152, 0.0722])[..., None]
+    y = np.clip(luma + (y - luma) / 1.0415, 0, 1)
+    used = np.linspace(0, 1, 4096)
+    curve = np.maximum(np.polyval([15.5, -40.14, 31.96, -6.868, 0.4298, 0.1191, -0.00232], used), 0) ** 0.5718
+    used = (np.interp(y, curve, used) - 0.6502) / 1.5057 + 0.6502
+    light = 2 ** (used * 16.499999 - 12.47393)
+    return np.maximum(light @ np.linalg.inv(FILM_IN) @ np.linalg.inv(TO_WIDE) / 0.4822, 0)
 
 
 def grey(values, size):
@@ -193,10 +213,19 @@ def take_still(browser, name, size):
 # Poses one fish at one moment of its stroke, alone in front of the lens.
 POSE = """async ([index, frame, frames, width, height, pixels, behind]) => {
     const { SWIMMERS, swimIn } = await import('/src/opening/swimmers.js');
-    const { renderer, scene, camera } = reef.scene.debug;
+    const { seenFrom } = await import('/src/optics.js');
+    const { renderer, scenes, camera } = reef.scene.debug;
     const swimmer = SWIMMERS[index];
     const { x, y, z, heading } = swimIn(swimmer, 3);
-    for (const object of scene.children) object.visible = Boolean(object.isLight);
+    // Of the room only the marks stay, which open the panes (see panes.js); they go unseen.
+    for (const { children } of Object.values(scenes)) {
+      for (const object of children) {
+        const isMark = object.material?.stencilRef > 0 && scenes.room.children.includes(object);
+        object.visible = Boolean(object.isLight) || isMark;
+        delete object.userData.box;
+        if (isMark) object.material.colorWrite = false;
+      }
+    }
     const fish = studio.fish[reef.life.animals.findIndex(({ id }) => id === swimmer.id)];
     fish.visible = true;
     fish.position.set(x, y, z);
@@ -217,10 +246,12 @@ POSE = """async ([index, frame, frames, width, height, pixels, behind]) => {
     // A window of the camera's view, just as wide as the picture of this fish.
     camera.aspect = 1;
     camera.updateProjectionMatrix();
-    const at = fish.position.clone().project(camera);
-    const distance = fish.position.clone().applyMatrix4(camera.matrixWorldInverse).z * -1;
-    const unit = pixels / (swimmer.length * width); // pixels to one tank unit
-    const full = 2 * distance * Math.tan((camera.fov * Math.PI) / 360) * unit;
+    // Where the fish is seen, not where it is; the same goes for how wide it seems.
+    const seen = (x, y, z) =>
+      fish.position.clone().fromArray(seenFrom([x, y, z], camera.position.toArray())).project(camera);
+    const at = seen(x, y, z);
+    const share = seen(x + (swimmer.length * width) / 2, y, z).x - at.x; // of the whole view
+    const full = pixels / share;
     renderer.setPixelRatio(1);
     renderer.setSize(pixels, pixels * height, false);
     camera.setViewOffset(full, full, (at.x * 0.5 + 0.5) * full - pixels / 2,

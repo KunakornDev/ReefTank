@@ -11,7 +11,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { TANK } from '../src/config.js';
 import { createBody } from '../src/render/fish/anatomy.js';
 import { buildFishGeometry, FIN } from '../src/render/fish/geometry.js';
-import { readMesh } from '../src/render/fish/sculpted.js';
+import { readMesh } from '../src/render/fish/models.js';
 import { clownfish } from '../src/render/fish/species/clownfish.js';
 import { firefish } from '../src/render/fish/species/firefish.js';
 import { royalGramma } from '../src/render/fish/species/royalGramma.js';

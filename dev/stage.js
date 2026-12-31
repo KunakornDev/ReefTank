@@ -3,7 +3,7 @@
  * water and light as the real thing.
  *
  *   dev/stage.html?part=shrimp        loads dev/parts/shrimp.js
- *   dev/stage.html?part=shrimp&bare   the same without rock and sand
+ *   dev/stage.html?part=shrimp&bare   the same without the reef
  *
  * A part module default-exports `setup(stage)`, which may return an
  * `update(dt, time)` function. From the console or a screenshot script:
@@ -15,35 +15,44 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadFilm } from '../src/render/film.js';
 import { createLighting } from '../src/render/lighting.js';
-import { createRockwork } from '../src/render/rockwork.js';
+import { createPanes } from '../src/render/panes.js';
+import { createReef, loadReef } from '../src/render/reef.js';
 import { createWater } from '../src/render/water.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.toneMapping = THREE.NeutralToneMapping;
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  stencil: true,
+  preserveDrawingBuffer: true,
+});
+loadFilm(renderer);
+renderer.setClearColor(0x0a3550);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a3550);
+const scenes = { tank: new THREE.Scene(), room: new THREE.Scene(), glass: new THREE.Scene() };
+const panes = createPanes(renderer, scenes);
 const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 90);
 const controls = new OrbitControls(camera, canvas);
 
-const lights = createLighting(scene);
-const water = createWater(scene);
-if (!params.has('bare')) {
-  const rock = await fetch('../assets/rock.bin').then((response) => response.arrayBuffer());
-  createRockwork(scene, rock);
-}
+const assetUrl = (name) => new URL(`../assets/${name}`, import.meta.url).href;
+
+createLighting(scenes.tank, scenes.room);
+const water = createWater(scenes.tank, scenes.glass);
+if (!params.has('bare')) createReef(scenes.tank, await loadReef(assetUrl));
 
 const stage = {
   THREE,
-  scene,
+  /** What stands in the water. */
+  scene: scenes.tank,
+  scenes,
   camera,
   renderer,
-  lights,
+  assetUrl,
   time: 0,
   update: null,
 
@@ -72,7 +81,7 @@ const stage = {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }
-    renderer.render(scene, camera);
+    panes.draw(camera);
   },
 };
 

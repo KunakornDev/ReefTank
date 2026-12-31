@@ -14,6 +14,8 @@
 
 import { WATER } from '../config.js';
 import { STILLS, frameTank, stillFor } from '../framing.js';
+import { FACES, LOOK_INTO_GLSL, seenAt } from '../optics.js';
+import { FILM_GLSL, RELIGHT_GLSL } from '../render/filmCurve.js';
 import { CAUSTICS_GLSL, CURRENT_GLSL } from '../render/waterMotion.js';
 import { DEPTHS, SPRITES, TAKEN } from './pictures.js';
 import { SWIMMERS, swimIn } from './swimmers.js';
@@ -54,6 +56,9 @@ const PHOTO_FRAGMENT = /* glsl */ `#version 300 es
 
   ${CAUSTICS_GLSL}
   ${CURRENT_GLSL}
+  ${LOOK_INTO_GLSL}
+  ${FILM_GLSL}
+  ${RELIGHT_GLSL}
 
   float readMap(float row, vec2 at) {
     return texture(uMaps, vec2(at.x, (clamp(at.y, 0.002, 0.998) + row) / 3.0)).r;
@@ -62,35 +67,24 @@ const PHOTO_FRAGMENT = /* glsl */ `#version 300 es
   float lampAt(vec2 at) { return readMap(1.0, at); }     // how much of its light is the lamp's
   float softnessAt(vec2 at) { return readMap(2.0, at); } // how far it gives way to the water
 
-  vec3 pointAt(vec2 at, float depth) {
-    return uEye + (uForward + uRight * (at.x * 2.0 - 1.0) + uUp * (1.0 - at.y * 2.0)) * depth;
-  }
-
-  // The photograph's film: bright light is held back softly before it turns white
-  // (three.js's neutral tone mapping). To relight a colour, that is undone and done again.
-  vec3 toLight(vec3 color) {
-    vec3 light = pow(color, vec3(2.2));
-    float peak = max(max(light.r, light.g), light.b);
-    return peak < 0.76 ? light : light / peak * (0.52 + 0.0576 / max(1.0 - peak, 0.004));
-  }
-  vec3 toColor(vec3 light) {
-    float peak = max(max(light.r, light.g), light.b);
-    if (peak > 0.76) light *= (1.0 - 0.0576 / (peak - 0.52)) / peak;
-    return pow(light, vec3(1.0 / 2.2));
+  // The place in the tank that is seen at a point of the photograph.
+  vec3 placeAt(vec2 at, float depth) {
+    vec3 seen = uEye + (uForward + uRight * (at.x * 2.0 - 1.0) + uUp * (1.0 - at.y * 2.0)) * depth;
+    return truePlace(seen, uEye);
   }
 
   void main() {
     float depth = depthAt(vAt);
-    vec3 here = pointAt(vAt, depth);
+    vec3 here = placeAt(vAt, depth);
     vec3 lean = current(here, uTime) - current(here, ${TAKEN.time.toFixed(2)});
     lean *= softnessAt(vAt) * ${TAKEN.softest.toFixed(3)};
     vec2 shift = vec2(dot(lean, uRight) / dot(uRight, uRight), -dot(lean, uUp) / dot(uUp, uUp));
     vec2 at = vAt - 0.5 * shift / depth;
 
-    vec3 lit = pointAt(at, depthAt(at));
+    vec3 lit = placeAt(at, depthAt(at));
     float ripple = caustics(lit.xz + lit.y * 0.25, uTime * 0.55);
     float brighter = 1.0 + lampAt(at) * ${TAKEN.strongest.toFixed(3)} * (ripple - ${TAKEN.ripple.toFixed(3)});
-    outColor = vec4(toColor(toLight(texture(uPhoto, at).rgb) * max(brighter, 0.0)), 1.0);
+    outColor = vec4(relit(texture(uPhoto, at).rgb, brighter), 1.0);
   }
 `;
 
@@ -268,6 +262,13 @@ export function openPicture(canvas, { base, startedAt, screen }) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** Where on the screen, from -1 to 1 each way, one sees a point of the tank. */
+  function onScreen(point, slope) {
+    const seen = minus(seenAt(point, eye.position, FACES[0]), eye.position);
+    const reach = dot(seen, eye.forward) * slope; // half the height of the view out there
+    return [dot(seen, eye.right) / (reach * aspect()), dot(seen, eye.up) / reach];
+  }
+
   function drawFish(time, slope) {
     const { program, uniforms } = fish;
     const { frames, columns, rows, seconds, species } = SPRITES;
@@ -280,16 +281,10 @@ export function openPicture(canvas, { base, startedAt, screen }) {
     SWIMMERS.forEach((swimmer, index) => {
       const { x, y, z, heading } = swimIn(swimmer, time);
       const sprite = species[swimmer.species];
-      const toFish = minus([x, y, z], eye.position);
-      const reach = dot(toFish, eye.forward) * slope; // half the height of the view out there
-      const width = swimmer.length * sprite.width;
-      gl.uniform4f(
-        uniforms.uPlace,
-        dot(toFish, eye.right) / (reach * aspect()),
-        dot(toFish, eye.up) / reach,
-        width / 2 / (reach * aspect()),
-        (width * sprite.height) / 2 / reach,
-      );
+      const halfWidth = (swimmer.length * sprite.width) / 2;
+      const middle = onScreen([x, y, z], slope);
+      const corner = onScreen([x + halfWidth, y + halfWidth * sprite.height, z], slope);
+      gl.uniform4f(uniforms.uPlace, ...middle, ...minus(corner, middle));
 
       const beat = (time / seconds + index * 0.37) * frames;
       const cell = (frame) => sprite.first + (Math.floor(frame) % frames);

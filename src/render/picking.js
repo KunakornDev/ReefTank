@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { TANK } from '../config.js';
+import { enterWater, seenFrom } from '../optics.js';
 import { rockDistance } from '../sim/terrain.js';
 import { SCIENTIFIC_NAMES } from './cast.js';
 
@@ -15,11 +15,15 @@ const TAP_MILLISECONDS = 500;
 const DOUBLE_TAP_MILLISECONDS = 350;
 /** How far from an animal, in pixels, a tap may land and still count. */
 const FINGER_RADIUS = 24;
+/** The two that walk are where they stand; the middle of their bodies is this much higher. */
+const LEGS = { shrimp: 0.12, hermit: 0.12 };
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const projected = new THREE.Vector3();
 const probe = new THREE.Vector3();
+const sight = new THREE.Ray();
+const middle = new THREE.Vector3();
 
 /**
  * @param {object} options
@@ -31,18 +35,27 @@ const probe = new THREE.Vector3();
  * @param {object} options.on                     `bottle()`, `name({ sciName, anchor })`, `nothing()`, `home()`
  */
 export function createPicker({ canvas, camera, getLife, bottleTarget, scenery, on }) {
-  /** True if rock stands between the camera and a point inside the tank. */
-  function hiddenByRock(point) {
-    for (let step = 1; step < 24; step++) {
-      probe.lerpVectors(camera.position, point, step / 24);
-      const insideTank = Math.abs(probe.x) < TANK.halfWidth && Math.abs(probe.z) < TANK.halfDepth;
-      if (
-        insideTank &&
-        probe.distanceTo(point) > 0.14 &&
-        rockDistance(probe.x, probe.y, probe.z) < 0
-      ) {
-        return true;
-      }
+  /** Where the eye sees a point of the tank. */
+  const seen = (point, out) => out.fromArray(seenFrom(point.toArray(), camera.position.toArray()));
+
+  /** Follows a line of sight into the water. Returns the ray there, or null if it misses the tank. */
+  function lookInto(towards) {
+    const inside = enterWater(camera.position.toArray(), towards.toArray());
+    if (!inside) return null;
+    sight.origin.fromArray(inside.from);
+    sight.direction.fromArray(inside.towards);
+    return sight;
+  }
+
+  /** True if rock stands before a point inside the tank. */
+  function hiddenByRock({ x, y, z }) {
+    const point = probe.set(x, y, z);
+    const ray = lookInto(seen(point, projected).sub(camera.position).normalize());
+    if (!ray) return true;
+    const far = ray.origin.distanceTo(point) - 0.14;
+    for (let way = 0; way < far; way += 0.12) {
+      ray.at(way, projected);
+      if (rockDistance(projected.x, projected.y, projected.z) < 0) return true;
     }
     return false;
   }
@@ -54,15 +67,16 @@ export function createPicker({ canvas, camera, getLife, bottleTarget, scenery, o
     const pixelsPerUnit = height / 2 / Math.tan((camera.fov * Math.PI) / 360);
 
     for (const animal of getLife().animals) {
-      const { position } = animal.view;
-      projected.copy(position).project(camera);
+      const { position, up } = animal.view;
+      middle.copy(position).addScaledVector(up, LEGS[animal.species] ?? 0);
+      seen(middle, projected).project(camera);
       if (projected.z > 1) continue;
       const dx = (projected.x * 0.5 + 0.5) * width - x;
       const dy = (0.5 - projected.y * 0.5) * height - y;
       const bodyRadius =
         ((animal.length * 0.4) / camera.position.distanceTo(position)) * pixelsPerUnit;
       const miss = Math.hypot(dx, dy) - bodyRadius;
-      if (miss < bestMiss && !hiddenByRock(position)) {
+      if (miss < bestMiss && !hiddenByRock(middle)) {
         bestMiss = miss;
         best = animal;
       }
@@ -72,15 +86,17 @@ export function createPicker({ canvas, camera, getLife, bottleTarget, scenery, o
 
   /** The nearest named piece of scenery that the tap's ray passes through. */
   function sceneryAt() {
+    const inside = lookInto(raycaster.ray.direction);
+    if (!inside) return null;
+    const ray = inside.clone(); // `hiddenByRock` looks elsewhere
     let best = null;
     let bestDistance = Infinity;
     for (const item of scenery) {
-      const offAxis = raycaster.ray.distanceSqToPoint(item.position);
+      const offAxis = ray.distanceSqToPoint(item.position);
       if (offAxis > item.radius * item.radius) continue;
       const distance =
-        camera.position.distanceTo(item.position) - Math.sqrt(item.radius * item.radius - offAxis);
-      raycaster.ray.at(distance, probe);
-      if (distance < bestDistance && !hiddenByRock(probe.clone())) {
+        ray.origin.distanceTo(item.position) - Math.sqrt(item.radius * item.radius - offAxis);
+      if (distance < bestDistance && !hiddenByRock(ray.at(distance, new THREE.Vector3()))) {
         bestDistance = distance;
         best = item;
       }

@@ -2,7 +2,7 @@
  * Ocellaris clownfish, Amphiprion ocellaris.
  *
  * Its body, fins and colours were modelled in Blender: see tools/fish/ and
- * `sculpted.js`. Here is only what sets it in motion.
+ * `models.js`. Here is only what sets it in motion.
  */
 
 export const clownfish = {

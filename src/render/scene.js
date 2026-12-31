@@ -6,21 +6,22 @@
 
 import * as THREE from 'three';
 import { TANK } from '../config.js';
+import { seenFrom } from '../optics.js';
 import { FOOD_DROPS } from '../sim/layout.js';
-import { createAnemone } from './anemone.js';
 import { FLAKE_AIR_TIME, createBottle } from './bottle.js';
 import { createCameraRig } from './camera.js';
 import { createCast } from './cast.js';
-import { useSculpted } from './fish/index.js';
-import { loadClownfish } from './fish/sculpted.js';
+import { adaptTo, loadFilm } from './film.js';
+import { useModels } from './fish/index.js';
+import { loadFish } from './fish/models.js';
 import { createFlakes } from './flakes.js';
-import { createGarden } from './garden/index.js';
 import { createLighting } from './lighting.js';
+import { SCENERY } from './names.js';
+import { createPanes } from './panes.js';
 import { createPicker } from './picking.js';
-import { createRockwork } from './rockwork.js';
-import { createRoom } from './room.js';
+import { createReef, loadReef } from './reef.js';
+import { createRoom, loadRoom } from './room.js';
 import { breathe, createWarmUp } from './warmUp.js';
-import { createShadows } from './shadows.js';
 import { createWater } from './water.js';
 
 /** Where the food jar stands on the table, to the right of the tank. */
@@ -36,53 +37,60 @@ const BOTTLE_HOME = [3.02, 1.85];
  * @param {(name: string) => string} assetUrl   where a file of assets/ is
  */
 export async function createScene(canvas, getLife, on, assetUrl) {
-  // Asked for first, so that it travels while the renderer is set up.
-  const rockData = fetch(assetUrl('rock.bin')).then((response) => {
-    if (!response.ok) throw new Error(`reef-tank: no rock (${response.status})`);
-    return response.arrayBuffer();
-  });
-  const clownfish = loadClownfish(assetUrl);
+  // Asked for first, so that all travels while the renderer is set up.
+  const loadingReef = loadReef(assetUrl);
+  const loadingRoom = loadRoom(assetUrl);
+  const loadingFish = loadFish(assetUrl);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
+    stencil: true, // see panes.js
     powerPreference: 'high-performance',
   });
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  loadFilm(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false; // `frame` says when
 
-  const scene = new THREE.Scene();
+  // What stands in the water, what is seen before one looks into it, and what lies over it.
+  const scenes = { tank: new THREE.Scene(), room: new THREE.Scene(), glass: new THREE.Scene() };
+  const { tank, room, glass } = scenes;
   const rig = createCameraRig(canvas, renderer);
-  const { lamp } = createLighting(scene);
-  const shadows = createShadows(renderer, scene, lamp);
+  createLighting(tank, room);
 
-  const warmUp = createWarmUp(renderer, scene, rig);
+  function draw() {
+    renderer.shadowMap.needsUpdate = true;
+    panes.draw(rig.camera);
+  }
+  const warmUp = createWarmUp(renderer, rig, draw);
 
   /** Builds one part of the tank, then lets the page see to other things for a moment. */
   async function add(build) {
-    const before = scene.children.length;
+    const before = Object.values(scenes).map((scene) => scene.children.length);
     const part = build();
-    for (const object of scene.children.slice(before)) warmUp.add(object);
+    Object.values(scenes).forEach((scene, i) => {
+      for (const object of scene.children.slice(before[i])) warmUp.add(object, scene);
+    });
     await breathe();
     return part;
   }
 
+  const panes = await add(() => createPanes(renderer, scenes));
   const life = getLife();
-  const water = await add(() => createWater(scene));
-  const rock = await rockData;
-  await add(() => createRockwork(scene, rock));
-  const garden = await add(() => createGarden(scene));
-  const anemone = await add(() => createAnemone(scene));
-  useSculpted('clown', await clownfish);
-  const cast = createCast(scene);
+  const water = await add(() => createWater(tank, glass));
+  const reefFiles = await loadingReef;
+  const reef = await add(() => createReef(tank, reefFiles));
+  useModels(await loadingFish);
+  const cast = createCast(tank);
   for (const animal of life.animals) await add(() => cast.add(animal));
   await add(() => cast.syncSpareShells(life.spareShells));
-  const flakes = await add(() => createFlakes(scene));
-  const room = await add(() => createRoom(scene));
+  const flakes = await add(() => createFlakes(scenes));
+  const roomFiles = await loadingRoom;
+  const surroundings = await add(() => createRoom(room, glass, roomFiles));
   const bottle = await add(() =>
-    createBottle(scene, {
-      home: new THREE.Vector3(BOTTLE_HOME[0], room.tableTop, BOTTLE_HOME[1]),
+    createBottle(room, {
+      home: new THREE.Vector3(BOTTLE_HOME[0], surroundings.tableTop, BOTTLE_HOME[1]),
     }),
   );
 
@@ -106,7 +114,7 @@ export async function createScene(canvas, getLife, on, assetUrl) {
     camera: rig.camera,
     getLife,
     bottleTarget: bottle.hitTarget,
-    scenery: [...garden.named, anemone.named],
+    scenery: SCENERY,
     on: {
       bottle: feedFromBottle,
       name: on.name,
@@ -115,21 +123,14 @@ export async function createScene(canvas, getLife, on, assetUrl) {
     },
   });
 
+  await warmUp.finish();
+
   const anchor = new THREE.Vector3();
   let frames = 0;
 
-  renderer.shadowMap.autoUpdate = false; // `frame` says when
-  const keepShadows = () => shadows.keep([...cast.objects, bottle.object], rig.camera);
-  await warmUp.finish(keepShadows);
-
-  // A phone may take the graphics card away from a page in the background. When it gives it
-  // back three.js brings everything in again, except for the shadows that were kept.
-  let shadowsAreLost = false;
-  canvas.addEventListener('webglcontextrestored', () => (shadowsAreLost = true));
-
   return {
     /** Internals, for tests and tinkering only. */
-    debug: { renderer, scene, camera: rig.camera, controls: rig.controls },
+    debug: { renderer, scenes, panes, camera: rig.camera, controls: rig.controls },
 
     /** Sets the water's clock, in seconds. */
     setTime: water.setTime,
@@ -141,33 +142,31 @@ export async function createScene(canvas, getLife, on, assetUrl) {
     frame(dt, passed = dt) {
       const life = getLife();
       water.update(dt);
-      room.update(dt);
       bottle.update(dt);
-      if (cast.update(life, dt) || shadowsAreLost) {
-        shadowsAreLost = false;
-        keepShadows();
-      }
-      anemone.update(dt, life);
+      surroundings.update(dt, bottle.object.position);
+      cast.update(life, dt);
+      reef.update(dt, life);
       flakes.update(life.foods, flakeSource);
       rig.update(dt);
       rig.watchFrameTime(passed);
-      // Nothing here moves so fast that its shadow must be drawn afresh in every frame;
-      // but if `keepShadows` has asked for it, this one cannot do without.
+      // Nothing here moves so fast that its shadow must be drawn afresh in every frame.
       if (frames++ % 2 === 0) renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, rig.camera);
+      adaptTo(renderer, rig.camera.position);
+      panes.draw(rig.camera);
     },
 
     /** The automatic feeder's drum makes its turn. */
     feederTurns() {
-      room.feeder.turn();
+      surroundings.feeder.turn();
     },
 
     /**
-     * Screen position, in CSS pixels, of a world point given by `place(out)`;
-     * null when it is behind the camera.
+     * Screen position, in CSS pixels, of what stands at a point of the tank
+     * given by `place(out)`; null when it is behind the camera.
      */
     toScreen(place) {
-      place(anchor).project(rig.camera);
+      const { x, y, z } = place(anchor);
+      anchor.fromArray(seenFrom([x, y, z], rig.camera.position.toArray())).project(rig.camera);
       if (anchor.z > 1) return null;
       return [
         (anchor.x * 0.5 + 0.5) * canvas.clientWidth,

@@ -7,14 +7,6 @@ import * as THREE from 'three';
 import { shadowless } from '../shaders.js';
 import { submerge } from '../water.js';
 
-const PAINTED_SKIN = {
-  normalScale: new THREE.Vector2(0.8, 0.8),
-  roughness: 0.5,
-  clearcoat: 0.3,
-  clearcoatRoughness: 0.35,
-  side: THREE.DoubleSide,
-};
-
 /** The body comes first in the mesh, so the clear edges of the fins always have it behind them. */
 const WET_SKIN = {
   color: 0xe2e2e2, // under this lamp full white would burn out
@@ -118,13 +110,8 @@ const VERTEX = /* glsl */ `
   transformed.x += swing(0.5 - transformed.z);
 `;
 
-/** Fins are thin: some light passes through them. */
-const EMISSIVE = /* glsl */ `
-  totalEmissiveRadiance += diffuseColor.rgb * (0.08 + 0.1 * vFin) * uLight;
-`;
-
 /**
- * The modelled fish. Water takes most of the shine off a fish, and its flesh
+ * Water takes most of the shine off a fish, and its flesh
  * and fins let light through: what falls on the back wells up in the flanks,
  * and a fin with the lamp behind it glows.
  */
@@ -160,7 +147,8 @@ export function createFishMaterial(skin, anatomy) {
   const material = new THREE.MeshPhysicalMaterial({
     map: skin.map,
     normalMap: skin.normalMap,
-    ...(isSculpted ? WET_SKIN : PAINTED_SKIN),
+    ...WET_SKIN,
+    side: isSculpted ? THREE.FrontSide : THREE.DoubleSide, // the fins of the others are single sheets
   });
   if (isSculpted) material.defines.SCULPTED = '';
 
@@ -174,7 +162,9 @@ export function createFishMaterial(skin, anatomy) {
       keepInsideTank: true, // a fin against glass or rock folds flat, it does not go through
       keepOutOfRock: true,
       fragmentHead: 'varying float vFin;',
-      emissive: isSculpted ? LIVING_TISSUE : EMISSIVE,
+      // The clear hem of a fin is seen only where it is thickest.
+      albedo: 'diffuseColor.a *= smoothstep(0.0, 0.62, diffuseColor.a);',
+      emissive: LIVING_TISSUE,
     }),
   );
   return { material, uniforms };

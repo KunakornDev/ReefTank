@@ -2,18 +2,18 @@
 
 import * as THREE from 'three';
 import { createBottle } from '../../src/render/bottle.js';
-import { createRoom } from '../../src/render/room.js';
+import { createRoom, loadRoom } from '../../src/render/room.js';
 
-export default function setup(stage) {
-  stage.scene.background = null;
-  const room = createRoom(stage.scene);
-  const bottle = createBottle(stage.scene, {
+export default async function setup(stage) {
+  const { room: scene, glass } = stage.scenes;
+  const room = createRoom(scene, glass, await loadRoom(stage.assetUrl));
+  const bottle = createBottle(scene, {
     home: new THREE.Vector3(3.02, room.tableTop, 1.85),
   });
   stage.bottle = bottle;
   stage.look([3.6, 1.3, 5.2], [3.0, 0.6, 1.85]);
   return (dt) => {
-    room.update(dt);
     bottle.update(dt);
+    room.update(dt, bottle.object.position);
   };
 }

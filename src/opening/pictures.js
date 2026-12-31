@@ -1,14 +1,14 @@
 /** Written by tools/still.py together with the pictures in assets/. Do not edit. */
 
 /** The water's clock and the ripple of the light in the photographs, and what white means in the maps. */
-export const TAKEN = { time: 3.0, ripple: 0.49, strongest: 1.2, softest: 0.4 };
+export const TAKEN = { time: 3.0, ripple: 0.47, strongest: 1.8, softest: 0.4 };
 
 /** For each photograph, the distances that black and white stand for. */
 export const DEPTHS = {
-  wide: [9.83, 16.77],
-  square: [8.86, 15.09],
-  card: [8.98, 16.03],
-  tall: [14.29, 21.79],
+  wide: [9.5, 17.28],
+  square: [8.42, 15.17],
+  card: [8.88, 16.09],
+  tall: [14.19, 21.79],
 };
 
 /** The sheet of fish: `seconds` for all `frames` of one kind; sizes in body lengths. */

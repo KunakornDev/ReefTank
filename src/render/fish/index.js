@@ -12,7 +12,6 @@ import { TAU, clamp, damp, smoothstep } from '../../util/math.js';
 import { createEyes } from './eye.js';
 import { buildFishGeometry } from './geometry.js';
 import { createFishMaterial } from './material.js';
-import { createSkin } from './skin.js';
 import { clownfish } from './species/clownfish.js';
 import { firefish } from './species/firefish.js';
 import { royalGramma } from './species/royalGramma.js';
@@ -23,20 +22,18 @@ export const FISH_SPECIES = Object.freeze({
   firefish,
 });
 
-/** Geometry and textures are built once per species and shared. */
+/** Mesh and skin of each species, shared by all of its kind. */
 const shared = new Map();
 
-/** Hands over what `loadClownfish` has read. Call it before the first clownfish is made. */
-export function useSculpted(name, parts) {
-  shared.set(name, parts);
+/** Hands over what `loadFish` has read. Call it before the first fish is made. */
+export function useModels(models) {
+  for (const [name, model] of Object.entries(models)) shared.set(name, { ...model });
 }
 
 function sharedParts(name) {
-  if (!shared.has(name)) {
-    const anatomy = FISH_SPECIES[name];
-    shared.set(name, { geometry: buildFishGeometry(anatomy), skin: createSkin(anatomy) });
-  }
-  return shared.get(name);
+  const parts = shared.get(name);
+  parts.geometry ??= buildFishGeometry(FISH_SPECIES[name]);
+  return parts;
 }
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);

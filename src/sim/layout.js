@@ -50,7 +50,7 @@ export const CORALS = Object.freeze([
     scale: 0.9,
     fromY: 1.6,
     keepOut: 0.4,
-    spread: oval([0.38, 0.17, 0.4], [0.06, -0.25, 0.07]),
+    spread: oval([0.48, 0.24, 0.48], [-0.03, -0.17, -0.06]),
   },
   {
     kind: 'brain',
@@ -69,7 +69,7 @@ export const CORALS = Object.freeze([
     z: -0.38,
     scale: 0.72,
     keepOut: 0.3,
-    spread: oval([0.38, 0.19, 0.37], [-0.03, -0.02, -0.08]),
+    spread: oval([0.48, 0.24, 0.47], [0.04, 0.12, 0.02]),
   },
 ]);
 

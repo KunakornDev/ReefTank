@@ -85,7 +85,19 @@ const HIDDEN = 1;
 
 const isDrawn = (object) => object.isMesh || object.isPoints;
 
-export function createWarmUp(renderer, scene, rig) {
+/** Every picture that a material shows. */
+const texturesOf = (material) =>
+  [
+    ...Object.values(material),
+    ...Object.values(material.uniforms ?? {}).map((uniform) => uniform.value),
+  ].filter((value) => value?.isTexture);
+
+/**
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {object} rig       the camera, from camera.js
+ * @param {() => void} draw  draws a whole frame
+ */
+export function createWarmUp(renderer, rig, draw) {
   const gl = renderer.getContext();
   const compile = createQueue(AT_ONCE);
   const things = []; // everything that is drawn
@@ -114,8 +126,8 @@ export function createWarmUp(renderer, scene, rig) {
   /** Hands the card the pictures on `object`, one at a time. */
   async function loadTextures({ material }) {
     for (const each of [material].flat()) {
-      for (const texture of Object.values(each)) {
-        if (!texture?.isTexture || loaded.has(texture)) continue;
+      for (const texture of texturesOf(each)) {
+        if (loaded.has(texture)) continue;
         loaded.add(texture);
         await atEase(() => renderer.initTexture(texture));
       }
@@ -123,17 +135,17 @@ export function createWarmUp(renderer, scene, rig) {
   }
 
   /** Draws one thing for the first time, a few pixels small. */
-  async function drawFirst(object) {
+  async function drawFirst(object, scene) {
     await loadTextures(object);
-    const draw = () => {
+    const drawAlone = () => {
       object.layers.set(SHOWN);
       renderer.setViewport(0, 0, 4, 4);
       renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, rig.camera);
       object.layers.set(HIDDEN);
     };
-    if (isNew(object)) await atEase(draw);
-    else draw();
+    if (isNew(object)) await atEase(drawAlone);
+    else drawAlone();
   }
 
   /** The time the card takes for a whole frame, in milliseconds: the best of a few. */
@@ -146,8 +158,7 @@ export function createWarmUp(renderer, scene, rig) {
       await nextFrame();
       wait();
       const start = performance.now();
-      renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, rig.camera);
+      draw();
       wait();
       // The first one still brings in what the small pictures did not need.
       if (i > 0) best = Math.min(best, performance.now() - start);
@@ -158,25 +169,24 @@ export function createWarmUp(renderer, scene, rig) {
   rig.camera.updateMatrixWorld();
 
   return {
-    /** Takes on a finished piece of the tank: compiles its shaders, then draws it once. */
-    add(piece) {
+    /** Takes on a finished piece of `scene`: compiles its shaders, then draws it once. */
+    add(piece, scene) {
       const compiled = compile(() => renderer.compileAsync(piece, rig.camera, scene));
       piece.traverse((object) => {
         if (!isDrawn(object)) return;
         object.layers.set(HIDDEN);
         things.push(object);
-        drawing = drawing.then(() => compiled).then(() => drawFirst(object));
+        drawing = drawing.then(() => compiled).then(() => drawFirst(object, scene));
       });
     },
 
     /**
      * Resolves when the tank can be drawn without a hitch, at a size that the
-     * card can keep up with. `whenShown` runs once everything is back in view.
+     * card can keep up with.
      */
-    async finish(whenShown) {
+    async finish() {
       await drawing;
       for (const object of things) object.layers.set(SHOWN);
-      whenShown();
       await settled(gl);
       rig.fillCanvas();
       rig.fitTo(await timeFrame());

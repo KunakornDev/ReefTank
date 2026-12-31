@@ -171,6 +171,7 @@ function createLabel() {
  */
 export function createBottle(scene, { home }) {
   const jar = new THREE.Group();
+  jar.name = 'jar';
   const plastic = finish({ color: 0xf3ead2, roughness: 0.3, reflection: 1 });
   const red = finish({ color: 0xd9480a, roughness: 0.3, reflection: 1 });
   const flakes = finish({ color: 0x6b4526, roughness: 1, reflection: 0 });

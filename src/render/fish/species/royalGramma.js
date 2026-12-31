@@ -7,135 +7,6 @@
  * eye and there is a black spot at the front of the dorsal fin.
  */
 
-import {
-  SIDE_VIEW,
-  clipped,
-  fillCurve,
-  fillDisc,
-  gradient,
-  strokeCurve,
-  traceCurve,
-  tracePolygon,
-} from '../sideView.js';
-
-const VIOLET = '#8f2bb6';
-const YELLOW = '#ffd21c';
-/** Stations between which violet gives way to yellow. */
-const BLEND = [0.4, 0.62];
-
-/** A repeatable 0..1 value for a scale, so both flanks match. */
-const speckle = (i, j) => {
-  const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
-  return v - Math.floor(v);
-};
-
-/** Scale-sized flecks: violet ones thin out toward the tail, yellow ones toward the head. */
-function paintTransition(ctx) {
-  const step = 0.014;
-  let row = 0;
-  for (let y = -0.4; y < 0.45; y += step * 0.86, row++) {
-    let col = 0;
-    for (let s = BLEND[0] + (row % 2) * step * 0.5; s < BLEND[1]; s += step, col++) {
-      const yellowShare = (s - BLEND[0]) / (BLEND[1] - BLEND[0]);
-      const isYellow = speckle(col, row) < yellowShare;
-      const meetsBase = s > 0.5 === isYellow;
-      if (!meetsBase) fillDisc(ctx, s, y, step * 0.46, isYellow ? YELLOW : '#9632b8');
-    }
-  }
-}
-
-function paintHead(ctx) {
-  // The dark line through the eye, with a fine gold line under it.
-  strokeCurve(
-    ctx,
-    [
-      [0.0, 0.0],
-      [0.06, 0.028],
-      [0.12, 0.048],
-      [0.215, 0.082],
-    ],
-    '#1b0f24',
-    0.016,
-  );
-  strokeCurve(
-    ctx,
-    [
-      [0.02, -0.02],
-      [0.08, -0.004],
-      [0.16, 0.012],
-      [0.22, 0.03],
-    ],
-    '#f0b62a',
-    0.007,
-  );
-}
-
-function paintFins(ctx, shape) {
-  const { fins } = shape;
-
-  // Black spot at the front of the dorsal fin.
-  clipped(
-    ctx,
-    () => tracePolygon(ctx, fins.dorsalSpiny.outline),
-    () => fillDisc(ctx, 0.325, 0.215, 0.03, '#120a18'),
-  );
-
-  // Pelvic fins are magenta, brightest along the long first ray.
-  fillCurve(ctx, fins.pelvic.outline, '#7a249e');
-  strokeCurve(ctx, fins.pelvic.rays[1], '#c44ccc', 0.01);
-
-  // Pectoral fins are clear with a violet wash.
-  fillCurve(ctx, fins.pectoral.outline, '#9a48bc');
-
-  // A thin bright rim on the dorsal and anal fins.
-  for (const name of ['dorsalSpiny', 'dorsalSoft', 'anal']) {
-    clipped(
-      ctx,
-      () => tracePolygon(ctx, fins[name].outline),
-      () => strokeCurve(ctx, fins[name].edge, 'rgba(120, 170, 255, 0.55)', 0.012),
-    );
-  }
-}
-
-function paint(ctx, shape) {
-  ctx.fillStyle = gradient(
-    ctx,
-    [0, 0],
-    [1.25, 0],
-    [
-      [0, '#7a22a8'],
-      [0.3, VIOLET],
-      [0.4, '#a236b4'],
-      [0.42, YELLOW],
-      [0.8, '#ffc41a'],
-      [1, '#ffb420'],
-    ],
-  );
-  ctx.fillRect(0, 0, SIDE_VIEW.width, SIDE_VIEW.height);
-  paintTransition(ctx);
-
-  // A little magenta low on the flank, as in life.
-  clipped(
-    ctx,
-    () => traceCurve(ctx, shape.outline, true),
-    () => {
-      ctx.fillStyle = gradient(
-        ctx,
-        [0, 0.02],
-        [0, -0.16],
-        [
-          [0, 'rgba(214, 70, 170, 0)'],
-          [1, 'rgba(214, 70, 170, 0.28)'],
-        ],
-      );
-      ctx.fillRect(0, 0, SIDE_VIEW.width * 0.42, SIDE_VIEW.height);
-    },
-  );
-
-  paintFins(ctx, shape);
-  paintHead(ctx);
-}
-
 export const royalGramma = {
   sciName: 'Gramma loreto',
   totalLength: 1.26,
@@ -256,10 +127,6 @@ export const royalGramma = {
     nostril: [0.04, 0.04],
   },
 
-  scales: { size: 0.02, from: 0.25, edge: 'rgba(40, 0, 60, 0.14)' },
-  rayInk: { shade: 'rgba(60, 20, 70, 0.26)', shine: 'rgba(255, 240, 200, 0.22)' },
-  headInk: { line: 'rgba(40, 8, 60, 0.6)', soft: 'rgba(50, 10, 70, 0.2)' },
-
   swim: {
     waveNumber: 5.6,
     tailSwing: 0.11,
@@ -269,6 +136,4 @@ export const royalGramma = {
     rowRate: 2.0,
     waddle: 0,
   },
-
-  paint,
 };

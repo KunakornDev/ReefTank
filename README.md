@@ -67,11 +67,13 @@ main, / (root)_.
 ```
 index.html             the page: the opening picture, the tank, a name tag
 dist/                  the two scripts that the page loads, bundled from src/
-assets/                the pictures it opens with, and the font of the name tag
+assets/                the reef and the room with their light, the fish, the pictures the page
+                       opens with, the sound, and the font of the name tag
 src/
   main.js              start-up, the frame loop, saving
   config.js            tank size, strength of the current, the clock
   framing.js           how the tank fits on a screen
+  optics.js            how water and glass bend and mirror light
   sound.js             the sound of the water
   storage.js           saves in the browser (and in Claude, when hosted there)
   opening/             the photograph that is alive until the tank is ready
@@ -85,25 +87,26 @@ src/
     ...                needs, memory, motion, one file of habits per species
   render/              three.js: no decisions in here
     scene.js           assembles everything around one renderer
-    water.js           submerge(): rippling light and haze for any material
-    surfaces.js        one shader for rock, sand and every coral that holds still
-    finishes.js        plastic, wood, print and glass, and the room that they mirror
-    shadows.js         shadows of still things drawn once, those of the animals every time
+    panes.js           draws the tank through each pane, with its mirror images
+    water.js           submerge(): makes any material look as if it stood in the tank
+    reef.js            rock, sand, corals, algae and anemone, as Blender lit them
+    room.js            wall, table, glass, lamp and feeder, likewise
+    lighting.js        the light on the animals
+    filmCurve.js       how amounts of light become colours, as in Blender
+    finishes.js        plastic and paper that mirror the room
     warmUp.js          gets the graphics card ready without holding up the opening picture
-    room.js            wall, table, glass tank, lamp, pump, feeder
-    rockwork.js        live rock and sand, meshed from the terrain
-    anemone.js         the bubble-tip anemone
-    garden/            corals and algae
-    fish/              one mesh builder for the fish, one file per species; the clownfish from Blender
+    fish/              one mesh builder for the fish, one file per species
     crustaceans/       the shrimp, the hermit crab and its shells
     bottle.js          the jar of food
-    ...                lighting, camera, tap-to-name, flakes
+    ...                camera, tap-to-name, flakes
   util/                maths, noise, seeded random
 dev/                   a stage for looking at one part at a time
 docs/                  how the two halves fit together
-tools/                 the build, headless screenshots, the opening pictures, a page check,
-                       and the Blender scripts that model the rock and the clownfish
-test/                  tests of the simulation and of the opening
+tools/                 the build, headless screenshots, the opening pictures, a page check
+  scene/               the whole tank staged in Blender (docs/target)
+  bake/                brings its light to the page
+  rock/, fish/         the Blender models of the rock and the fish
+test/                  tests of the simulation, the optics and the opening
 ```
 
 The simulation and the picture meet in one place: each animal carries a `view`
@@ -126,8 +129,7 @@ npm run format     # prettier
 GitHub Pages serves the repository as it is, so `dist/` is committed: build
 before you commit. A test fails if it is out of date.
 
-`dev/stage.html?part=fish` (or `anemone`, `garden`, `crustaceans`, `room`,
-`bottle`) shows a single part under the tank's water and light.
+`dev/stage.html?part=fish` (or `crustaceans`, `bottle`) shows a single part under the tank's water and light.
 
 Two Python scripts drive a headless Chromium through
 [Playwright](https://playwright.dev/python/); both expect a server on port 8124
