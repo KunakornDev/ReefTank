@@ -103,6 +103,7 @@ dev/                   a stage for looking at one part at a time
 docs/                  how the two halves fit together
 tools/                 the build, headless screenshots, the opening pictures, a page check,
                        and the Blender scripts that model the rock and the clownfish
+  scene/               the whole tank staged in Blender: the look to aim for (docs/target)
 test/                  tests of the simulation and of the opening
 ```
 
