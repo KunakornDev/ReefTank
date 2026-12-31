@@ -98,22 +98,27 @@ b.inputs[1].default_value = a.env
 nt.links.new(e.outputs[0], b.inputs[0])
 o = N("ShaderNodeOutputWorld")
 nt.links.new(b.outputs[0], o.inputs[0])
-c = bpy.data.cameras.new("Camera")
-co = bpy.data.objects.new("Camera", c)
-sc.collection.objects.link(co)
-sc.camera = co
-eye = Vector(B(V3(a.eye)))
-at = Vector(B(V3(a.at)))
-co.location = eye
-co.rotation_euler = (at - eye).to_track_quat("-Z", "Y").to_euler()
-c.sensor_fit = "VERTICAL"
-c.sensor_height = 24
-c.lens = 12 / math.tan(math.radians(a.fov) / 2)
-c.dof.use_dof = a.f > 0
-c.dof.focus_distance = (Vector(B(V3(a.focus))) - eye).length
-c.dof.aperture_fstop = max(a.f, 0.1) / 10.0  # one unit is 10 cm; the lens is in mm of a 1 m world
-c.clip_start = 0.05
-c.clip_end = 200
+
+
+def camera(name, eye, at, fov, f, focus):
+    c = bpy.data.cameras.new(name)
+    o = bpy.data.objects.new(name, c)
+    sc.collection.objects.link(o)
+    eye, at, focus = (Vector(B(V3(v))) for v in (eye, at, focus))
+    o.location = eye
+    o.rotation_euler = (at - eye).to_track_quat("-Z", "Y").to_euler()
+    c.sensor_fit = "VERTICAL"
+    c.sensor_height = 24
+    c.lens = 12 / math.tan(math.radians(fov) / 2)
+    c.dof.use_dof = f > 0
+    c.dof.focus_distance = (focus - eye).length
+    c.dof.aperture_fstop = max(f, 0.1) / 10.0  # one unit is 10 cm; the lens is in mm of a 1 m world
+    c.clip_start = 0.05
+    c.clip_end = 200
+    return o
+
+
+sc.camera = camera("Camera", a.eye, a.at, a.fov, a.f, a.focus)
 if a.only:
     for o_ in bpy.data.objects:
         if o_.type == "LIGHT" and o_.name != a.only:
@@ -127,6 +132,9 @@ cy.adaptive_threshold = 0.02
 cy.use_denoising = True
 cy.denoiser = "OPENIMAGEDENOISE"
 cy.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+# In tiles, Cycles lets go of the scene before it cleans up the picture: 8 GB of memory will do.
+cy.use_auto_tile = True
+cy.tile_size = 640
 cy.max_bounces = a.bounces
 cy.diffuse_bounces = 4
 cy.glossy_bounces = 6
@@ -154,11 +162,11 @@ sc.view_settings.exposure = a.expo
 sc.render.image_settings.file_format = "PNG"
 sc.render.filepath = a.out
 if a.blend:
-    for fn in ("lib", "room", "rock", "corals", "animals", "render"):
-        t_ = bpy.data.texts.new(fn + ".py")
-        t_.write(open(os.path.join(HERE, fn + ".py")).read())
-    bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=a.blend, compress=True)
-t = time.time()
-bpy.ops.render.render(write_still=True)
-print("RENDERED", round(time.time() - t), "s")
+    import pack
+
+    camera("Camera close", ".95,2.95,6.7", ".42,1.62,.3", 27, 7, "1.0,2.2,.7")
+    pack.save(a.blend)
+if a.spp:
+    t = time.time()
+    bpy.ops.render.render(write_still=True)
+    print("RENDERED", round(time.time() - t), "s")

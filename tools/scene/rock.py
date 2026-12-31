@@ -109,6 +109,82 @@ for s, seed, keep in ((1.5, 11, 1.0), (2.6, 12, 1.0), (5.2, 13, 1.0)):
 crust *= 1 - smooth(0.25, 0.7, cav) * 0.85
 q = q + n * (crust * 0.006 + rim * crust * 0.004)[:, None]
 up = normals(q, f)[:, 1]
+
+
+# What can be seen from the front is made four times finer still: knobbly
+# coralline on the crusts, pinholes and grit on the bare rock.
+def refine(q, f, attrs, chosen):
+    """Splits the chosen triangles in four. Also tells which points lie wholly inside them."""
+    g, rest = f[chosen], f[~chosen]
+    e = np.sort(np.concatenate([g[:, [0, 1]], g[:, [1, 2]], g[:, [2, 0]]]), 1)
+    u, inv, uses = np.unique(e, axis=0, return_inverse=True, return_counts=True)
+    a, b, c = (inv.ravel().reshape(3, -1) + len(q))[:3]
+    inner = np.zeros(len(q), bool)
+    inner[g] = True
+    inner[rest] = False
+    attrs = {k: np.concatenate([v, (v[u[:, 0]] + v[u[:, 1]]) / 2]) for k, v in attrs.items()}
+    q = np.concatenate([q, (q[u[:, 0]] + q[u[:, 1]]) / 2])
+    corners = ((g[:, 0], a, c), (a, g[:, 1], b), (c, b, g[:, 2]), (a, b, c))
+    return (
+        q,
+        np.concatenate([rest, *(np.stack(t, 1) for t in corners)]),
+        attrs,
+        np.concatenate([inner, uses == 2]),
+    )
+
+
+def seen(q, f, eyes):
+    """Triangles that a viewer at one of these places can see."""
+    from mathutils.bvhtree import BVHTree
+
+    tree, middle, n = BVHTree.FromPolygons(q.tolist(), f.tolist()), q[f].mean(1), normals(q, f)
+    out = np.zeros(len(f), bool)
+    for eye in np.array(eyes, float):
+        way = eye - middle
+        away = np.linalg.norm(way, axis=1, keepdims=True)
+        for i in np.where(((way / away) * n[f].mean(1)).sum(1) > 0.05)[0]:
+            if not out[i]:
+                start = middle[i] + way[i] / away[i] * 0.004
+                out[i] = tree.ray_cast(Vector(start), Vector(way[i]))[0] is None
+    near = np.zeros(len(q), bool)
+    near[f[out]] = True
+    return near[f].any(1)
+
+
+chosen = seen(q, f, [(1.7, 3.9, 12.2), (0.95, 2.95, 6.7)])
+kept = dict(cav=cav, crust=crust, tone=tone, rim=rim)
+q, f, kept, inner = refine(q, f, kept, chosen)
+cav, crust, tone, rim = (kept[k] for k in ("cav", "crust", "tone", "rim"))
+n = normals(q, f)
+patch = lambda size, seed: smooth(-0.15, 0.30, fbm(q * size + seed, 2))
+da, ia, ra = worley(q + 0.006 * np.stack([perlin(q * 40 + k) for k in range(3)], 1), 34, 21)
+db, ib, rb = worley(q, 78, 22)
+dc, ic, rc = worley(q, 58, 23)
+knobs = np.sqrt(np.clip(1 - (da[:, 0] / 0.62) ** 2, 0, 1)) * (0.35 + 0.65 * ra[ia[:, 0]])
+knobs = 0.0062 * knobs * patch(4.0, 50) + 0.0022 * np.sqrt(np.clip(1 - (db[:, 0] / 0.6) ** 2, 0, 1))
+holes = smooth(0.42, 0.20, dc[:, 0] / (0.7 + 0.6 * rc[ic[:, 0]])) * (rc[ic[:, 0]] > 0.45) * patch(3.2, 60)
+fine_relief = (
+    crust * knobs - (1 - crust) * 0.0085 * holes + 0.0045 * fbm(q * 85, 3) + 0.0035 * fbm(q * 30 + 9, 2)
+)
+q = q + n * (fine_relief * inner)[:, None]
+cav = np.clip(cav + 0.5 * holes * (1 - crust) * inner, 0, 1)
+up = normals(q, f)[:, 1]
+
+
+def neighbours_together(q, f):
+    """Sorts faces and points along a winding path through space, which makes the file smaller."""
+    cell = ((q[f].mean(1) - q.min(0)) / 0.05).astype(np.int64)
+    code = sum(((cell[:, k] >> bit) & 1) << (3 * bit + k) for bit in range(8) for k in range(3))
+    f = f[np.argsort(code, kind="stable")]
+    order = np.unique(f, return_index=True)[1].argsort()
+    number = np.empty(len(q), int)
+    number[order] = np.arange(len(q))
+    return number[f], order
+
+
+print("rock", len(f), "triangles,", chosen.sum(), "of them refined")
+f, order = neighbours_together(q, f)
+q, cav, crust, tone, rim, up = (v[order] for v in (q, cav, crust, tone, rim, up))
 pp = B(q)
 m = M("LiveRock")
 P = m.pos()
@@ -170,7 +246,7 @@ hgt = m.math("ADD", m.math("MULTIPLY", fine, 0.7), m.math("MULTIPLY", m.noise(17
 nor = m.bump(hgt, 0.55, 0.012)
 rough = m.math("ADD", 0.62, m.math("MULTIPLY", fine, 0.25))
 m.done(m.bsdf(color=col, rough=rough, normal=nor, spec=0.35))
-o = mesh("Rock", pp, f, m.m, attrs=dict(cav=cav, crust=crust, tone=tone, rim=rim, up=up))
+mesh("Rock", pp, f, m.m, attrs=dict(cav=cav, crust=crust, tone=tone, rim=rim, up=up))
 save("rock")
 
 # ---- sand --------------------------------------------------------------
@@ -197,7 +273,6 @@ V = np.stack([X, Y, Z], -1)
 F = [grid_faces(nz, nx)[:, ::-1]]
 verts = [V.reshape(-1, 3)]
 k = nx * nz
-grain = [size[ii]]
 side = [np.zeros(k)]
 # the cut faces one sees through the panes
 for line in (V[-1], V[0], V[:, 0], V[:, -1]):
@@ -208,7 +283,6 @@ for line in (V[-1], V[0], V[:, 0], V[:, -1]):
     verts.append(rows.reshape(-1, 3))
     F.append(grid_faces(24, ln, offset=k))
     k += 24 * ln
-    grain.append(np.full(24 * ln, 0.5))
     side.append(np.ones(24 * ln))
 m = M("Sand")
 cell = m.voronoi(62.0, out="Color")
@@ -241,7 +315,7 @@ mesh(
     B(np.concatenate(verts)),
     F,
     m.m,
-    attrs=dict(grain=np.concatenate(grain), side=np.concatenate(side)),
+    attrs=dict(side=np.concatenate(side)),
 )
 # loose bits: crushed coral, shell chips
 mm = M("Rubble")

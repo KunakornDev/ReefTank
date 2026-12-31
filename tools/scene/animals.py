@@ -3,6 +3,7 @@
 from lib import *
 import base64, io
 from PIL import Image
+import fish as fine
 
 fresh()
 os.makedirs("tex/anim", exist_ok=True)
@@ -122,16 +123,19 @@ def eyes(name, p0, scale, iris, ring, rim, xf):
     q = np.stack([np.sin(U) * np.cos(V), np.sin(U) * np.sin(V), np.cos(U)], -1).reshape(-1, 3)
     r = np.hypot(q[:, 0], q[:, 1])
     m = M(name + "Eye")
-    rr = m.math("ADD", m.attr("r"), m.math("MULTIPLY", m.math("SUBTRACT", m.noise(160.0, 3.0), 0.5), 0.10))
+    rr = m.math(
+        "ADD", m.attr("r"), m.math("MULTIPLY", m.math("SUBTRACT", m.noise(160.0, 4.0, 0.7), 0.5), 0.26)
+    )
     col = m.ramp(
         rr,
         [
             (0, (0.002, 0.002, 0.003)),
-            (0.50, (0.002, 0.002, 0.003)),
-            (0.545, ring),
-            (0.60, iris),
-            (0.84, tuple(0.5 * c for c in iris)),
-            (0.95, rim),
+            (0.44, (0.002, 0.002, 0.003)),
+            (0.48, ring),
+            (0.52, iris),
+            (0.62, tuple(0.72 * c for c in iris)),
+            (0.80, tuple(0.30 * c for c in iris)),
+            (0.93, rim),
         ],
     )
     m.done(m.bsdf(color=col, rough=0.45, ior=1.2, coat=1.0, coat_r=0.03, coat_ior=1.42))
@@ -205,27 +209,8 @@ def fish(
     eyes(name, *eye, xe)
 
 
-A = ASSETS
-d = open(A + "clown.bin", "rb").read()
-n, cnt = np.frombuffer(d, np.uint32, 2)
-o = 8
-
-
-def take(t, k):
-    global o
-    v = np.frombuffer(d, t, k, o)
-    o += v.nbytes
-    return v
-
-
-P = take(np.int16, n * 3).reshape(-1, 3) / 20000.0
-BA = take(np.int16, n * 3).reshape(-1, 3) / 20000.0
-FI = take(np.int16, n * 4).reshape(-1, 4) / 4096.0
-UV = take(np.uint16, n * 2).reshape(-1, 2) / 65535.0
-take(np.int8, n * 4)
-IX = take(np.uint16, cnt).reshape(-1, 3).astype(int)
-for w in ("color", "normal"):
-    Image.open(A + f"clown-{w}.webp").save(f"tex/clown-{w}.png")
+fine_clown = np.load("clown.npz")
+P, BA, FI, UV, IX = (fine_clown[k] for k in ("position", "base", "fin", "uv", "index"))
 ce = ((0.0735, 0.05, 0.5 - 0.131), 0.0402, lin(0x8C3F14), lin(0xC98A45), lin(0x2A0F06))
 csw = (4.8, 0.15, 0.1)
 fish(
@@ -235,8 +220,8 @@ fish(
     BA,
     FI,
     UV,
-    "tex/clown-color.png",
-    "tex/clown-normal.png",
+    "tex/clown-color.webp",
+    "tex/clown-normal.webp",
     (1.38, 2.34, 0.50),
     (-0.86, 0.02, 0.50),
     0.80,
@@ -259,8 +244,8 @@ fish(
     BA,
     FI,
     UV,
-    "tex/clown-color.png",
-    "tex/clown-normal.png",
+    "tex/clown-color.webp",
+    "tex/clown-normal.webp",
     (0.52, 2.10, 0.66),
     (0.72, 0.20, 0.66),
     0.59,
@@ -297,27 +282,40 @@ po = dict(
 )
 for k in ("gramma", "firefish"):
     g = load(k)
-    b = g[0]
     tot, sw, (st, hy, rad), i1, i2, i3 = sp[k]
     x0 = abs(g[1]["Lo"][0, 3])
     pos, fw, ln, ps = po[k]
-    fish(
-        k.capitalize(),
-        b["p"],
-        b["f"],
-        b["a"]["aBase"],
-        b["a"]["aFin"],
-        b["a"]["uv"],
-        b["mats"][0]["map"],
-        b["mats"][0]["normal"],
-        pos,
-        fw,
-        ln,
-        tot,
-        sw,
-        ((x0, hy, 0.5 - st), rad, lin(i1), lin(i2), lin(i3)),
-        **ps,
+    p, f, base, fin, color = getattr(fine, k)()
+    q, swing = swim(p, base, fin, sw, False, **{key: v for key, v in ps.items() if key != "roll"})
+    m = M(k.capitalize())
+    look = m.t.nodes.new("ShaderNodeAttribute")
+    look.attribute_name = "color"
+    c, solid_, thin = look.outputs["Color"], look.outputs["Alpha"], m.attr("fin")
+    c = m.n(
+        "HueSaturation",
+        {"Color": c, "Saturation": 1.0, "Value": m.math("ADD", 0.90, m.math("MULTIPLY", thin, 0.28))},
     )
+    skin = m.bsdf(
+        color=c,
+        rough=0.36,
+        ior=1.30,
+        normal=m.bump(m.noise(150.0, 3.0), 0.18, 0.002),
+        sss=m.math("MULTIPLY", m.math("SUBTRACT", 1.0, thin), 0.18),
+        sss_scale=0.014,
+        sss_r=(1.0, 0.45, 0.30),
+    )
+    skin = m.translucent(skin, c, m.math("MULTIPLY", thin, 0.52))
+    m.done(m.mixs(solid_, m.n("BsdfTransparent", {}), skin))
+    xf = lambda g: place(g, np.array(pos), fw, ln, tot, ps["roll"])
+    thin_ = np.where(fin[:, 2] > 0.5, smooth(0, 0.05, fin[:, 0]), 0)
+    mesh(k.capitalize(), B(xf(q)), f, m.m, attrs=dict(fin=thin_, color=color))
+
+    def eye_place(g):
+        g = g.copy()
+        g[:, 0] += swing(0.5 - g[:, 2].mean())
+        return xf(g)
+
+    eyes(k.capitalize(), (x0, hy, 0.5 - st), rad, lin(i1), lin(i2), lin(i3), eye_place)
 
 
 # ---- shrimp, crab, shells ---------------------------------------------------

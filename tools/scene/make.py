@@ -3,8 +3,9 @@
     python3 tools/scene/make.py                  everything: about an hour on two cores
     python3 tools/scene/make.py --draft          small and grainy, in a few minutes
     python3 tools/scene/make.py --blend a.blend  also saves the scene, ready to open
+    python3 tools/scene/make.py --pictures       only the pictures, of the parts made before
 
-Needs node, and pip install bpy numpy scipy pillow playwright (with its Chromium).
+Needs node, and pip install bpy numpy scipy pillow zstandard playwright (with its Chromium).
 The page must be built first (npm run build): the smaller animals are taken from it.
 The pictures land in docs/target/, all else in tools/scene/work/, which git ignores.
 """
@@ -61,15 +62,20 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--draft", action="store_true")
     parser.add_argument("--blend")
+    parser.add_argument("--pictures", action="store_true")
     options = parser.parse_args()
 
     os.makedirs(os.path.join(WORK, "parts"), exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
-    fetch()
-    run("terrain.mjs")
-    run("export.py")
-    for part in ("room.py", "rock.py", "corals.py", "animals.py"):  # the last two stand on the rock
-        run(part)
+    if not options.pictures:
+        fetch()
+        run("terrain.mjs")
+        run("export.py")
+        run("clownfish.py")
+        for part in ("room.py", "rock.py", "corals.py", "animals.py"):  # the last two stand on the rock
+            run(part)
+    if options.blend:
+        run("render.py", "--spp", 0, "--blend", os.path.abspath(options.blend))
 
     from PIL import Image
 
@@ -78,8 +84,7 @@ def main():
         if options.draft:
             view.update(w=view["w"] // 3, h=view["h"] // 3, spp=24)
         raw = os.path.join(WORK, name + ".png")
-        extra = ["--blend", os.path.abspath(options.blend)] if options.blend and name == "tank" else []
-        run("render.py", *(f"--{key}={value}" for key, value in view.items()), "--out", raw, *extra)
+        run("render.py", *(f"--{key}={value}" for key, value in view.items()), "--out", raw)
         run("finish.py", raw, raw)
         folder = WORK if options.draft else OUT
         Image.open(raw).save(os.path.join(folder, name + ".jpg"), quality=92)

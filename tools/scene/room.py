@@ -52,9 +52,9 @@ if not os.path.exists("tex/caustics.exr"):
     c = np.minimum(c / c.mean(), 9)
     im = bpy.data.images.new("caustics", 1024, 1024, float_buffer=True, alpha=False)
     im.pixels.foreach_set(np.concatenate([c, np.ones(c.shape[:2] + (1,))], -1).astype(np.float32).ravel())
-    im.file_format = "OPEN_EXR"
-    im.filepath_raw = ROOT + "tex/caustics.exr"
-    im.save()
+    how = bpy.context.scene.render.image_settings
+    how.file_format, how.color_depth, how.exr_codec = "OPEN_EXR", "16", "ZIP"
+    im.save_render(ROOT + "tex/caustics.exr")
 
 
 # ---- glass and water, each face with the media on its two sides ----------

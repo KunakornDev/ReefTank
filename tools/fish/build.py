@@ -504,4 +504,5 @@ def save_blend(path):
     print(path, os.path.getsize(path) // 1024 // 1024, "MB")
 
 
-main()
+if __name__ == "__main__":
+    main()

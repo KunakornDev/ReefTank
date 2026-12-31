@@ -1,7 +1,6 @@
 """Corals, button polyps, algae and the anemone; name some of them to make only those."""
 
 from lib import *
-from mathutils.bvhtree import BVHTree
 
 which = sys.argv[1:] or ["corals", "polyps", "algae", "anemone"]
 fresh()
@@ -233,6 +232,17 @@ if "corals" in which:
     m = M("Leather")
     col = m.mix(m.attr("up"), (0.33, 0.25, 0.17), (0.40, 0.31, 0.20))
     col = m.mix(m.math("MULTIPLY", m.noise(24.0, 4.0), 0.4), col, (0.30, 0.22, 0.13))
+    # furrows down the stalk, and the pores that the polyps have drawn back into
+    down = m.n("Mapping", {"Vector": m.pos(), "Scale": (26.0, 26.0, 5.0)})
+    furrow = m.noise(1.0, 4.0, 0.6, vec=down)
+    pores = m.step(m.voronoi(58.0), 0.30, 0.12)
+    col = m.mix(m.math("MULTIPLY", m.step(furrow, 0.55, 0.38), 0.45), col, (0.17, 0.115, 0.065))
+    col = m.mix(m.math("MULTIPLY", pores, 0.50), col, (0.13, 0.085, 0.045))
+    skin = m.math(
+        "SUBTRACT",
+        m.math("ADD", m.noise(70.0, 4.0), m.math("MULTIPLY", furrow, 1.6)),
+        m.math("MULTIPLY", pores, 0.6),
+    )
     m.done(
         P(
             m,
@@ -241,7 +251,7 @@ if "corals" in which:
             sss=0.2,
             sss_scale=0.03,
             sss_r=(1.0, 0.6, 0.4),
-            normal=m.bump(m.noise(70.0, 4.0), 0.4, 0.006),
+            normal=m.bump(skin, 0.55, 0.012),
         )
     )
     mesh(
@@ -402,7 +412,7 @@ if "corals" in which:
         su = o.modifiers.new("u", "SUBSURF")
         su.levels = su.render_levels = 1
     # ---- brain ------------------------------------------------------------
-    from scipy.ndimage import convolve, gaussian_filter, map_coordinates
+    from scipy.ndimage import gaussian_filter, map_coordinates
 
     n = 300
     r = np.random.default_rng(4)
@@ -804,7 +814,7 @@ if "anemone" in which:
 
         w = gaussian_filter1d(w, 0.8, mode="nearest")
         b.tube(
-            pa, w, 14, id=r.random(), bulb=np.clip((w - w0) / (bw - w0 + 1e-6), 0, 1) * has, tb=(t - tb) / hb
+            pa, w, 22, id=r.random(), bulb=np.clip((w - w0) / (bw - w0 + 1e-6), 0, 1) * has, tb=(t - tb) / hb
         )
     m = M("Anemone")
     t = m.attr("t")
@@ -834,21 +844,34 @@ if "anemone" in which:
     col = m.mix(
         m.step(t, -0.05, -0.3), col, m.mix(m.noise(18.0, 3.0), (0.23, 0.11, 0.06), (0.15, 0.13, 0.05))
     )
+    # living tissue: full of brown algae cells, glassy at the outline, darker where one looks into it
     streak = m.noise(60.0, 3.0)
     col = m.mix(m.math("MULTIPLY", streak, 0.22), col, (0.50, 0.27, 0.17))
-    em = m.math("ADD", 0.04, m.math("MULTIPLY", m.attr("bulb"), 0.14))
+    cells = m.step(m.voronoi(170.0), 0.42, 0.18)
+    col = m.mix(m.math("MULTIPLY", cells, 0.42), col, m.mix(0.6, col, (0.10, 0.045, 0.020)))
+    lines = m.step(m.noise(34.0, 2.0, dist=1.5), 0.52, 0.66)
+    col = m.mix(m.math("MULTIPLY", lines, 0.20), col, (0.62, 0.36, 0.27))
+    edge = m.step(m.n("LayerWeight", {"Blend": 0.5}, out=1), 0.35, 0.95)
+    deep = m.mix(
+        m.math("MULTIPLY", edge, 0.60),
+        m.mix(1.0, col, (0.74, 0.62, 0.62), "MULTIPLY"),
+        m.mix(0.55, col, (0.86, 0.52, 0.46)),
+    )
+    em = m.math("ADD", 0.03, m.math("MULTIPLY", m.attr("bulb"), 0.10))
     sh = P(
         m,
-        color=col,
-        rough=0.24,
-        sss=0.40,
-        sss_scale=0.035,
-        sss_r=(1.0, 0.32, 0.22),
+        color=deep,
+        rough=0.20,
+        sss=0.45,
+        sss_scale=0.045,
+        sss_r=(1.0, 0.34, 0.24),
         emit=col,
         emit_s=em,
-        ior=1.24,
-        normal=m.bump(m.noise(110.0, 3.0), 0.22, 0.004),
+        ior=1.33,
+        normal=m.bump(m.math("ADD", m.noise(110.0, 3.0), m.math("MULTIPLY", cells, 0.35)), 0.30, 0.004),
     )
-    m.done(m.translucent(sh, m.mix(0.75, m.mix(0.35, col, (0.70, 0.16, 0.12)), col), 0.40))
+    sh = m.translucent(sh, m.mix(0.75, m.mix(0.35, col, (0.70, 0.20, 0.14)), col), 0.42)
+    clear = m.math("MULTIPLY", edge, m.math("ADD", 0.10, m.math("MULTIPLY", m.attr("bulb"), 0.22)))
+    m.done(m.mixs(clear, sh, m.n("BsdfTransparent", {"Color": (0.95, 0.80, 0.78)})))
     build(b, "Anemone", m.m)
     save("anemone")
